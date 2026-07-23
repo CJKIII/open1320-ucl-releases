@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
-  "apkUrl": "https://github.com/CJKIII/open1320-ucl-releases/releases/download/v1.0.1/open1320-ucl-1.0.1.apk",
-  "notes": "First tester build. Front-view car renders for all 148 cars, live browse and buy, alphabetical sort, refresh button."
+  "versionCode": 3,
+  "versionName": "1.0.2",
+  "apkUrl": "https://github.com/CJKIII/open1320-ucl-releases/releases/download/v1.0.2/open1320-ucl-1.0.2.apk",
+  "notes": "Real car names for all 148 cars. Tyres render again. Cars open again (works around a server-side 404). Clearer messages when buying or listing is unavailable. Note: Buy and Sell are still down on the server side and will start working with no update needed."
 }
