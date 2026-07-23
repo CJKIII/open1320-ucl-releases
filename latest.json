@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "1.0.2",
-  "apkUrl": "https://github.com/CJKIII/open1320-ucl-releases/releases/download/v1.0.2/open1320-ucl-1.0.2.apk",
-  "notes": "Real car names for all 148 cars. Tyres render again. Cars open again (works around a server-side 404). Clearer messages when buying or listing is unavailable. Note: Buy and Sell are still down on the server side and will start working with no update needed."
+  "versionCode": 4,
+  "versionName": "1.0.3",
+  "apkUrl": "https://github.com/CJKIII/open1320-ucl-releases/releases/download/v1.0.3/open1320-ucl-1.0.3.apk",
+  "notes": "Buying now works. Real car names for all 148 cars are built into the app, so they no longer depend on the server. Cleaner messages when something server-side is down. Note: selling is temporarily unavailable while the server's garage endpoint is offline - it will start working on its own, no update needed."
 }
