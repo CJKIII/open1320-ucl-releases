@@ -1,5 +1,18 @@
 # Open1320 UCL — Android tester builds
 
+> ## ⚠️ Moving to Google Play
+>
+> Open1320 UCL is moving to **Google Play internal testing**. Ask FDT for an invite —
+> installing from Play means automatic updates and no "unknown sources" prompt.
+>
+> **The APK below still works** and is kept here so nobody is stranded, but it is no longer
+> the main way to get the app and will stop receiving new builds.
+>
+> **When you switch to the Play version you must uninstall this one first.** The two are
+> signed with different keys, so Android will not upgrade one into the other. You'll be
+> signed out once and will need to sign in again.
+
+
 Buy and sell cars in the **Used Car Lot** of Oblong's Open1320 Legends remake, from your
 phone. Live server, real listings, real money — a purchase here spends your actual in-game
 cash.
