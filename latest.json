@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
-  "apkUrl": "https://github.com/CJKIII/open1320-ucl-releases/releases/download/v1.0.3/open1320-ucl-1.0.3.apk",
-  "notes": "Buying now works. Real car names for all 148 cars are built into the app, so they no longer depend on the server. Cleaner messages when something server-side is down. Note: selling is temporarily unavailable while the server's garage endpoint is offline - it will start working on its own, no update needed."
+  "versionCode": 9,
+  "versionName": "1.0.8",
+  "apkUrl": "https://play.google.com/apps/testing/com.fdt.open1320ucl",
+  "notes": "Open1320 UCL has moved to Google Play. Tap Get to join the tester programme, then install from Play and you'll get every future update automatically. Note: uninstall this sideloaded copy first — Play cannot install over it."
 }
