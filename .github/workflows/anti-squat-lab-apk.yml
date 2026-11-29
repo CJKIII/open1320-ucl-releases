@@ -38,26 +38,22 @@ jobs:
 
       - name: Signing key
         env:
-          KEYSTORE_B64: ${{ secrets.ASL_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ASL_KEYSTORE_PASSWORD }}
+          SIGNING_PASSPHRASE: ${{ secrets.ASL_SIGNING_PASSPHRASE }}
         run: |
           KS="$RUNNER_TEMP/asl.jks"
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$KS"
-            PW="$KEYSTORE_PASSWORD"
-            echo "ASL_SIGNING=stable" >> "$GITHUB_ENV"
-          else
-            # No saved key yet: sign with a fresh one. Updates then need an uninstall first.
-            PW="$(openssl rand -hex 16)"
-            echo "::add-mask::$PW"
-            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias asl -keyalg RSA -keysize 2048 \
-              -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=Anti-Squat Lab" >/dev/null
-            echo "ASL_SIGNING=per-build" >> "$GITHUB_ENV"
+          ENC=anti-squat-lab/android/signing/release.jks.gpg
+          if [ ! -f "$ENC" ]; then
+            echo "::error::$ENC is missing."; exit 1
           fi
+          if [ -z "$SIGNING_PASSPHRASE" ]; then
+            echo "::error title=Signing passphrase missing::Add the ASL_SIGNING_PASSPHRASE repository secret (Settings > Secrets and variables > Actions). Nothing is published without it, so every release installs over the last one."
+            exit 1
+          fi
+          printf '%s' "$SIGNING_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 --decrypt -o "$KS" "$ENC"
           {
             echo "ASL_KEYSTORE=$KS"
-            echo "ASL_KEYSTORE_PASSWORD=$PW"
-            echo "ASL_KEY_PASSWORD=$PW"
+            echo "ASL_KEYSTORE_PASSWORD=$SIGNING_PASSPHRASE"
+            echo "ASL_KEY_PASSWORD=$SIGNING_PASSPHRASE"
             echo "ASL_KEY_ALIAS=asl"
           } >> "$GITHUB_ENV"
 
@@ -72,6 +68,13 @@ jobs:
           echo "APK=$APK" >> "$GITHUB_ENV"
           ls -l "$APK"
 
+      - name: Check the APK is signed with the permanent key
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          DIGEST="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+          echo "Signer SHA-256: $DIGEST"
+          test "$DIGEST" = "76c92b34042e02e2c45c6ca1bd54759d8f9ab86af75fe3b33f42340efd245db9"
+
       - uses: actions/upload-artifact@v4
         with:
           name: AntiSquatLab-apk
@@ -84,8 +87,6 @@ jobs:
           TAG="anti-squat-lab-v1.0.${{ github.run_number }}"
           NOTES="$RUNNER_TEMP/notes.md"
           cp anti-squat-lab/RELEASE_NOTES.md "$NOTES"
-          if [ "$ASL_SIGNING" = "per-build" ]; then
-            printf '\n> This build is signed with a one-off key. To update from an older Anti-Squat Lab build, uninstall it first.\n' >> "$NOTES"
-          fi
+          printf '\n> Signed with the app'"'"'s permanent key: installs over 1.0.3 and later and keeps your saved setup. Coming from 1.0.1 or 1.0.2, uninstall that one first (one time only).\n' >> "$NOTES"
           gh release create "$TAG" "$APK" --target "$GITHUB_SHA" \
             --title "Anti-Squat Lab 1.0.${{ github.run_number }}" --notes-file "$NOTES"

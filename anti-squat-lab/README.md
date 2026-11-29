@@ -23,8 +23,8 @@ node anti-squat-lab/build.mjs        # web page + android/app/src/main/assets
 The Android APK is built by `.github/workflows/anti-squat-lab-apk.yml` on every push that touches
 `anti-squat-lab/`, and attached to a GitHub release.
 
-### Keeping the same signing key between builds
+### Signing
 
-Without a saved key, each build is signed with a new one-off key, so installing a newer build means
-uninstalling the old one first. To keep one key, create a keystore with alias `asl` and add two
-repository secrets: `ASL_KEYSTORE_B64` (the keystore, base64-encoded) and `ASL_KEYSTORE_PASSWORD`.
+Every build is signed with one permanent key, so updates install over each other. The key is committed
+encrypted at `android/signing/release.jks.gpg`; its passphrase lives only in the `ASL_SIGNING_PASSPHRASE`
+repository secret. Without that secret the workflow stops before publishing. See `android/signing/README.md`.
