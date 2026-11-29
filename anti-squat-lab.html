@@ -1,0 +1,1442 @@
+<title>Mustang Anti-Squat Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Side-by-side launch simulation of one Mustang at 27%, 100%, 120% and 160% rear anti-squat.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one working column. Control strip, then four stacked drag lanes as the hero,
+   then traces, the launch slip, and the setup sheet. Concrete-pad neutrals, timing-board type. */
+:root {
+  --bg: #e9edf1;
+  --surface: #ffffff;
+  --surface-2: #f4f6f8;
+  --ink: #12171c;
+  --ink-2: #535e69;
+  --ink-3: #78828c;
+  --line: #dde2e7;
+  --axis: #b4bcc5;
+  --focus: #1d6fd0;
+  --go: #11884a;
+  --go-ink: #ffffff;
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --good: #0aac23;
+  --critical: #dc3c3d;
+  --sky: #f7f9fa;
+  --pad: #d4d9de;
+  --pad-edge: #aab2bb;
+  --pad-mark: #ffffff;
+  --pad-ink: #58626c;
+  --rubber: 24, 26, 28;
+  --paint: #29313b;
+  --paint-hi: #3d4753;
+  --glass: #91a4b5;
+  --trim: #11151a;
+  --tire: #16181b;
+  --tire-wall: #33383e;
+  --rim: #c8cfd6;
+  --rim-dark: #8b959f;
+  --headlight: #f3f0d9;
+  --taillight: #c3343b;
+  --smoke: 186, 192, 198;
+  --overlay: #12171c;
+  --overlay-2: #4f5a65;
+  --halo: rgba(255, 255, 255, 0.85);
+
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.125rem;
+  --step-2: 1.5rem;
+  --step-3: clamp(2.1rem, 5vw, 3.4rem);
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0f12; --surface: #14191e; --surface-2: #1a2026; --ink: #e6eaee; --ink-2: #9aa4ae; --ink-3: #737d87;
+    --line: #283038; --axis: #424b54; --focus: #5aa2f5; --go: #22b45c; --go-ink: #04120a;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0;
+    --paint: #aeb8c2; --paint-hi: #c9d2da; --glass: #3a4754; --trim: #0a0c0e; --tire: #0c0d0f; --tire-wall: #30353b;
+    --rim: #8e99a4; --rim-dark: #5b6570; --headlight: #f3f0d9; --taillight: #d8454c; --smoke: 150, 158, 166;
+    --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c0f12; --surface: #14191e; --surface-2: #1a2026; --ink: #e6eaee; --ink-2: #9aa4ae; --ink-3: #737d87;
+  --line: #283038; --axis: #424b54; --focus: #5aa2f5; --go: #22b45c; --go-ink: #04120a;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0;
+  --paint: #aeb8c2; --paint-hi: #c9d2da; --glass: #3a4754; --trim: #0a0c0e; --tire: #0c0d0f; --tire-wall: #30353b;
+  --rim: #8e99a4; --rim-dark: #5b6570; --headlight: #f3f0d9; --taillight: #d8454c; --smoke: 150, 158, 166;
+  --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 28px;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.05; }
+h2 { font-size: var(--step-2); font-weight: 700; letter-spacing: 0.01em; text-transform: uppercase; }
+h3 { font-size: var(--step-1); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+p { margin: 0; }
+.label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step--1);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+/* Masthead */
+.masthead { display: grid; gap: 10px; }
+.masthead h1 { font-size: var(--step-3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.005em; }
+.masthead .dek { max-width: 68ch; color: var(--ink-2); font-size: 1rem; }
+.masthead .dek strong { color: var(--ink); font-weight: 600; }
+
+/* Control strip */
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.launch-group { display: flex; align-items: center; gap: 12px; }
+.tree { display: grid; grid-template-columns: repeat(2, 10px); gap: 3px; padding: 5px; border-radius: 6px; background: var(--trim); }
+.bulb { width: 10px; height: 10px; border-radius: 50%; background: #2a3036; transition: background-color 60ms linear, box-shadow 60ms linear; }
+.bulb.stage.on { background: #f5f2e3; box-shadow: 0 0 6px #f5f2e3; }
+.bulb.amber.on { background: #ffb20f; box-shadow: 0 0 7px #ffb20f; }
+.bulb.green.on { background: #2ee06d; box-shadow: 0 0 8px #2ee06d; }
+.btn {
+  font: 600 var(--step-0)/1 var(--font-body);
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  padding: 9px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 38px;
+}
+.btn:hover { border-color: var(--axis); }
+.btn-go { background: var(--go); border-color: var(--go); color: var(--go-ink); font-family: var(--font-display); font-size: 1.15rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 9px 18px; }
+.btn-go:hover { filter: brightness(1.06); border-color: var(--go); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.seg button {
+  font: 500 var(--step--1)/1 var(--font-mono); padding: 9px 10px; border: 0; background: transparent; color: var(--ink-2);
+  cursor: pointer; min-height: 36px;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.scrub { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; min-width: 0; }
+.scrub input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ink); }
+.clock { font: 500 1.05rem/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 7.2ch; text-align: right; }
+.ctl-group { display: flex; align-items: center; gap: 8px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: var(--step--1); color: var(--ink-2); }
+.switch input { width: 16px; height: 16px; accent-color: var(--ink); margin: 0; }
+
+/* Lanes */
+.lanes { display: grid; gap: 10px; }
+.lane { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.lane-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.lane-name { display: flex; align-items: center; gap: 9px; min-width: 11.5rem; }
+.lane-name .key { width: 22px; height: 4px; border-radius: 2px; }
+.lane-name .as { font: 700 1.45rem/1 var(--font-display); letter-spacing: 0.01em; }
+.lane-name .as small { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0.06em; text-transform: uppercase; margin-left: 4px; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); font: 600 0.72rem/1.2 var(--font-display);
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
+}
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); display: inline-block; }
+.pill[data-tone="good"] i { background: var(--good); }
+.pill[data-tone="critical"] { color: var(--ink); border-color: color-mix(in srgb, var(--critical) 45%, var(--line)); }
+.pill[data-tone="critical"] i { background: var(--critical); }
+.readouts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-left: auto; }
+.ro { display: grid; gap: 0; min-width: 4.6rem; }
+.ro span:first-child { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+.ro span:last-child { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lane canvas { display: block; width: 100%; }
+.lane-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--ink-3); font-size: var(--step--1); }
+.legend-geo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.legend-geo span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-geo svg { width: 22px; height: 10px; overflow: visible; }
+
+/* Cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: grid; gap: 14px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; }
+.card-head p { color: var(--ink-2); font-size: var(--step--1); max-width: 60ch; }
+.metric-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.metric-tabs button {
+  font: 500 var(--step--1)/1 var(--font-body); padding: 8px 11px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); cursor: pointer; min-height: 34px;
+}
+.metric-tabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--step--1); color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 18px; height: 2px; border-radius: 1px; display: inline-block; }
+.chart-wrap { position: relative; }
+.chart-wrap svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart-wrap svg text { font-family: var(--font-mono); font-size: 11px; fill: var(--ink-2); }
+.tooltip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); font-size: var(--step--1); min-width: 10.5rem; display: grid; gap: 4px; z-index: 3;
+}
+.tooltip .tt-time { font: 600 0.72rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.tooltip .tt-row { display: grid; grid-template-columns: 14px auto 1fr; align-items: center; gap: 8px; }
+.tooltip .tt-row i { width: 14px; height: 2px; border-radius: 1px; }
+.tooltip .tt-row b { font: 600 0.86rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+.tooltip .tt-row span { color: var(--ink-2); }
+.chart-note { color: var(--ink-3); font-size: var(--step--1); }
+
+/* Launch slip */
+.slip-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.table-wrap { overflow-x: auto; }
+table.slip { border-collapse: collapse; width: 100%; min-width: 520px; font-size: var(--step--1); }
+table.slip th, table.slip td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.slip th:first-child, table.slip td:first-child { text-align: left; }
+table.slip thead th { font: 600 0.8rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+table.slip thead th .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+table.slip td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.slip td:first-child { font-family: var(--font-body); white-space: normal; color: var(--ink-2); }
+table.slip td small { display: block; color: var(--ink-3); font-size: 0.72rem; }
+table.slip td.best { font-weight: 600; }
+table.slip td.best::after { content: "quickest"; display: block; font: 600 0.66rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--good); }
+.reads { display: grid; gap: 12px; }
+.read { display: grid; grid-template-columns: 4px 1fr; gap: 12px; }
+.read .bar { border-radius: 2px; }
+.read h3 { font-size: 1rem; margin-bottom: 2px; }
+.read p { color: var(--ink-2); font-size: var(--step--1); }
+
+/* Setup */
+.setup-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; align-content: start; min-width: 0; }
+legend { padding: 0; margin-bottom: 2px; }
+.field { display: grid; gap: 4px; }
+.field label { font-size: var(--step--1); color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
+.field label output { font-family: var(--font-mono); color: var(--ink); }
+.field input[type="number"], .field select {
+  font: 500 var(--step-0)/1.2 var(--font-mono); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); width: 100%; min-height: 38px;
+}
+.field input[type="range"] { width: 100%; accent-color: var(--ink); }
+.as-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.as-inputs .field label { justify-content: flex-start; align-items: center; }
+.as-inputs .field label i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.setup-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-3); font-size: var(--step--1); }
+
+/* Notes */
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.notes ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: var(--ink-2); font-size: var(--step--1); }
+.notes li strong { color: var(--ink); font-weight: 600; }
+
+@media (max-width: 980px) {
+  .slip-grid { grid-template-columns: minmax(0, 1fr); }
+  .setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .page { gap: 22px; padding-block: 18px 40px; }
+  .setup-grid, .notes { grid-template-columns: minmax(0, 1fr); }
+  .readouts { margin-left: 0; gap: 4px 14px; }
+  .ro { min-width: 4.1rem; }
+  .lane-name { min-width: 0; }
+  .card { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bulb { transition: none; }
+}
+</style>
+
+<div class="page">
+  <header class="masthead">
+    <div class="label">Rear 4-link · launch model · same car, four bar settings</div>
+    <h1>Mustang Anti-Squat Lab</h1>
+    <p class="dek">Four copies of the same Mustang leave the line together. The only thing that changes is rear anti-squat:
+      <strong>27%</strong>, <strong>100%</strong>, <strong>120%</strong> and <strong>160%</strong>.
+      Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number below comes from the physics model running in this page, so change the car in the setup sheet and the run updates.</p>
+  </header>
+
+  <section class="controls" aria-label="Playback">
+    <div class="launch-group">
+      <div class="tree" aria-hidden="true">
+        <span class="bulb stage" data-b="s1"></span><span class="bulb stage" data-b="s2"></span>
+        <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
+        <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
+        <span class="bulb green" data-b="g"></span><span class="bulb green" data-b="g"></span>
+      </div>
+      <button class="btn btn-go" id="launch" type="button">Launch</button>
+      <button class="btn" id="playpause" type="button" aria-label="Play">
+        <svg viewBox="0 0 14 14" aria-hidden="true"><path id="pp-icon" d="M3 1.5v11l9-5.5z"/></svg><span id="pp-text">Play</span>
+      </button>
+    </div>
+    <div class="scrub">
+      <label class="label" for="scrubber">Time</label>
+      <input type="range" id="scrubber" min="0" max="1.9" step="0.002" value="0.42">
+      <span class="clock" id="clock">0.420 s</span>
+    </div>
+    <div class="ctl-group">
+      <span class="label">Speed</span>
+      <div class="seg" id="speed" role="group" aria-label="Playback speed">
+        <button type="button" data-v="0.1" aria-pressed="false">0.1×</button>
+        <button type="button" data-v="0.25" aria-pressed="true">0.25×</button>
+        <button type="button" data-v="0.5" aria-pressed="false">0.5×</button>
+        <button type="button" data-v="1" aria-pressed="false">1×</button>
+      </div>
+    </div>
+    <div class="ctl-group">
+      <span class="label">Motion</span>
+      <div class="seg" id="exag" role="group" aria-label="Vertical motion scale">
+        <button type="button" data-v="1" aria-pressed="false">True</button>
+        <button type="button" data-v="2" aria-pressed="true">×2</button>
+        <button type="button" data-v="3" aria-pressed="false">×3</button>
+      </div>
+    </div>
+    <label class="switch"><input type="checkbox" id="geo" checked> Bars, IC and lines</label>
+  </section>
+
+  <section class="lanes" id="lanes" aria-label="Launch lanes"></section>
+
+  <div class="lane-foot">
+    <div class="legend-geo" aria-label="Overlay key">
+      <span><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" style="stroke:var(--overlay)" stroke-width="2.4" stroke-linecap="round"/></svg>Upper and lower bars</span>
+      <span><svg viewBox="0 0 22 10" aria-hidden="true"><circle cx="11" cy="5" r="4" style="fill:var(--surface);stroke:var(--overlay)" stroke-width="1.6"/></svg>Instant center (IC)</span>
+      <span><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" style="stroke:var(--s4)" stroke-width="2"/></svg>Anti-squat line, tire patch through IC (lane color)</span>
+      <span><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" style="stroke:var(--overlay-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>100% line, tire patch through CG height at the front axle</span>
+      <span><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="7" y="1" width="8" height="8" style="fill:var(--ink-2)" opacity="0.6"/></svg>Tire load into the track</span>
+    </div>
+    <span id="exag-note">Vertical motion drawn ×2. Readouts are true inches.</span>
+  </div>
+
+  <section class="card" aria-labelledby="traces-h">
+    <div class="card-head">
+      <div style="display:grid;gap:4px">
+        <h2 id="traces-h">Traces</h2>
+        <p id="metric-desc">Rear tire load over the first seconds. Click or drag on the chart to move the playhead.</p>
+      </div>
+      <div class="metric-tabs" id="metric-tabs" role="group" aria-label="Choose a trace"></div>
+    </div>
+    <div class="legend" id="chart-legend"></div>
+    <div class="chart-wrap" id="chart-wrap">
+      <svg id="chart" role="img" aria-label="Line chart of the selected trace for the four anti-squat settings"></svg>
+      <div class="tooltip" id="tooltip" hidden></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="slip-h">
+    <div class="card-head">
+      <div style="display:grid;gap:4px">
+        <h2 id="slip-h">Launch slip</h2>
+        <p>Model results for each setting. 60-ft times are from a dead stop with no rollout, so they read slower than a real timeslip; compare them with each other, not with the board.</p>
+      </div>
+    </div>
+    <div class="slip-grid">
+      <div class="table-wrap"><table class="slip" id="slip-table"></table></div>
+      <div class="reads" id="reads"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="setup-h">
+    <div class="card-head">
+      <div style="display:grid;gap:4px">
+        <h2 id="setup-h">Setup sheet</h2>
+        <p>Starts from Fox-body numbers on drag radials and a prepped track. Put in your own car; the four lanes re-run as you type.</p>
+      </div>
+    </div>
+    <form id="setup" class="setup-grid" autocomplete="off">
+      <fieldset>
+        <legend class="label">Car</legend>
+        <div class="field"><label for="preset">Body</label>
+          <select id="preset">
+            <option value="fox">Fox body (1979–93)</option>
+            <option value="sn95">SN95 / New Edge (1994–04)</option>
+            <option value="s197">S197 (2005–14)</option>
+            <option value="s550">S550 (2015–23), as solid axle</option>
+          </select></div>
+        <div class="field"><label for="weight">Race weight, with driver <output>lb</output></label><input type="number" id="weight" min="2400" max="5000" step="10"></div>
+        <div class="field"><label for="wb">Wheelbase <output>in</output></label><input type="number" id="wb" min="90" max="120" step="0.1"></div>
+        <div class="field"><label for="cg">CG height <output>in</output></label><input type="number" id="cg" min="14" max="28" step="0.1"></div>
+        <div class="field"><label for="frontPct">Weight on the front <output>%</output></label><input type="number" id="frontPct" min="40" max="65" step="0.5"></div>
+      </fieldset>
+      <fieldset>
+        <legend class="label">Launch</legend>
+        <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
+        <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" id="rwhp" min="200" max="2000" step="10"></div>
+        <div class="field"><label for="track">Track</label>
+          <select id="track">
+            <option value="2.2">Sticky prep, drag radials</option>
+            <option value="1.9">Good prep</option>
+            <option value="1.6">Marginal prep</option>
+            <option value="1.2">Street, no prep</option>
+          </select></div>
+        <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" id="rearTireDia" min="24" max="34" step="0.5"></div>
+      </fieldset>
+      <fieldset>
+        <legend class="label">Suspension</legend>
+        <div class="field"><label for="rearShock">Rear shock rebound</label>
+          <select id="rearShock">
+            <option value="0.15">Loose</option>
+            <option value="0.35">Medium</option>
+            <option value="0.6">Firm</option>
+          </select></div>
+        <div class="field"><label for="frontShock">Front shocks</label>
+          <select id="frontShock">
+            <option value="loose">90/10, easy extension</option>
+            <option value="medium">Street, even valving</option>
+          </select></div>
+        <div class="field"><label for="frontExt">Front travel to top-out <output>in</output></label><input type="number" id="frontExt" min="1" max="8" step="0.25"></div>
+        <div class="field"><label for="rearRate">Rear spring rate, both sides <output>lb/in</output></label><input type="number" id="rearRate" min="100" max="900" step="10"></div>
+        <div class="field"><label for="icLen">IC length ahead of the axle <output>in</output></label><input type="number" id="icLen" min="25" max="120" step="1"></div>
+      </fieldset>
+      <fieldset>
+        <legend class="label">Anti-squat settings</legend>
+        <div class="as-inputs" id="as-inputs"></div>
+        <p class="chart-note">The bar angles in each lane are solved from the IC length and these percentages, then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
+      </fieldset>
+    </form>
+    <div class="setup-foot">
+      <span id="sim-status">Model ready.</span>
+      <button class="btn" type="button" id="reset">Reset to Fox defaults</button>
+    </div>
+  </section>
+
+  <section class="notes" aria-label="Notes">
+    <div class="card">
+      <h2>Reading the lanes</h2>
+      <ul>
+        <li><strong>IC below the 100% line:</strong> under 100% anti-squat. Part of the weight transfer goes through the springs, so the rear squats and the tire load builds as the body settles.</li>
+        <li><strong>IC on the line:</strong> 100%. The bars carry the whole transfer. The rear neither squats nor rises.</li>
+        <li><strong>IC above the line:</strong> over 100%. The bars push the body up off the axle (separation) and drive the tire into the track right away. That is the hit.</li>
+        <li><strong>Front tires leave the ground</strong> when the front shocks top out and the front still has upward speed. More hook means more g, and more g means more lift.</li>
+        <li><strong>Live anti-squat</strong> is not fixed. As the rear separates, the bars swing and the IC climbs, so a 160% car reads higher mid-launch. A squatting car loses anti-squat as it goes down.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>What the model includes</h2>
+      <ul>
+        <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
+        <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+        <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds.</li>
+        <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
+        <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+// Pitch-plane launch model: sprung body (heave + pitch), front wheels, solid rear axle
+// on a 4-link (side view: upper + lower bar), tire vertical springs, tire slip curve,
+// rear wheel spin. Internal units SI; inputs/outputs imperial.
+const SIM = (() => {
+  const G = 9.80665, IN = 0.0254, LBF = 4.448222, LBM = 0.45359237, FT = 0.3048;
+  const LBF_IN = LBF / IN; // lbf/in -> N/m
+
+  function build(p, asPct) {
+    const M = p.weight * LBM, W = M * G;
+    const L = p.wb * IN, h0 = p.cg * IN;
+    const fw = p.frontPct / 100;
+    const Wf = W * fw, Wr = W * (1 - fw);
+    const muf = p.unsprungF * LBM, mur = p.unsprungR * LBM, ms = M - muf - mur;
+    const Rr = p.rearTireDia / 2 * IN, Rf = p.frontTireDia / 2 * IN;
+    const ktr = p.rearTireK * LBF_IN, ktf = p.frontTireK * LBF_IN;
+    const dr0 = Wr / ktr, df0 = Wf / ktf;
+    const yr0 = Rr - dr0, yf0 = Rf - df0;
+    const Fsf0 = Wf - muf * G, Fsr0 = Wr - mur * G;
+    const xs = Fsf0 * L / (Fsf0 + Fsr0);
+    const hs = (W * h0 - muf * G * yf0 - mur * G * yr0) / (ms * G);
+    const as_ = L - xs, bs = xs;
+    const I = ms * p.di * as_ * bs;
+    const kf = p.frontRate * LBF_IN, kr = p.rearRate * LBF_IN;
+    const mfs = Fsf0 / G, mrs = Fsr0 / G; // effective station masses
+    const ccf = 2 * Math.sqrt(kf * mfs), ccr = 2 * Math.sqrt(kr * mrs);
+    // links (static ground frame, origin = rear contact patch)
+    const tan0 = asPct / 100 * h0 / L;
+    const icx = p.icLen * IN, icy = tan0 * icx;
+    const la = { x: 0, y: yr0 - 4.5 * IN }, lbx = 20 * IN;
+    const lb = { x: lbx, y: la.y + (icy - la.y) * (lbx - la.x) / (icx - la.x) };
+    const ua = { x: 1.5 * IN, y: yr0 + 6.5 * IN }, ubx = 12 * IN;
+    const ub = { x: ubx, y: ua.y + (icy - ua.y) * (ubx - ua.x) / (icx - ua.x) };
+    return {
+      p, asPct, M, W, L, h0, Wf, Wr, muf, mur, ms, Rr, Rf, ktr, ktf, dr0, df0, yr0, yf0,
+      Fsf0, Fsr0, xs, hs, as_, bs, I, kf, kr,
+      cfExt: p.frontExtZeta * ccf, cfComp: p.frontCompZeta * ccf,
+      crExt: p.rearExtZeta * ccr, crComp: p.rearCompZeta * ccr,
+      ctr: 0.08 * 2 * Math.sqrt(ktr * mur), ctf: 0.08 * 2 * Math.sqrt(ktf * muf),
+      fExt: p.frontExt * IN, fComp: 2.0 * IN, rExt: p.rearExt * IN, rComp: p.rearComp * IN,
+      kStop: 25000 * LBF_IN, cStop: 120 * LBF / IN,
+      la, lb, ua, ub, icx, icy, tan0,
+      J: p.wheelInertia, F0: p.launchG * W, P: p.rwhp * 745.7,
+      coupleRatio: p.coupleRatio, coupleV: p.coupleMph * 0.44704,
+      sigma: (p.relax || 0.3), cTire: p.cTire == null ? 6000 : p.cTire, decay: p.decay || 0.25,
+      mup: p.mu, slideRatio: p.slideRatio, sp: p.peakSlip,
+    };
+  }
+
+  // body point transform (static ground coords -> current), returns [X, Y, Xrel, Yrel]
+  function bodyPt(m, px, py, z, th) {
+    const dx = px - m.xs, dy = py - m.hs, c = Math.cos(th), s = Math.sin(th);
+    const xr = dx * c - dy * s, yr = dx * s + dy * c;
+    return [m.xs + xr, m.hs + z + yr, xr, yr];
+  }
+
+  function muCurve(m, s, N) {
+    const a = Math.abs(s), sp = m.sp;
+    const load = 1 - 0.08 * (N / m.Wr - 1);
+    let mu;
+    if (a <= sp) mu = Math.sin(Math.PI / 2 * a / sp);
+    else mu = m.slideRatio + (1 - m.slideRatio) * Math.exp(-(a - sp) / m.decay);
+    return Math.sign(s) * mu * m.mup * Math.max(0.6, load);
+  }
+
+  function lineIntersect(p1, p2, p3, p4) {
+    const d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
+    if (Math.abs(d) < 1e-9) return null;
+    const a = p1.x * p2.y - p1.y * p2.x, b = p3.x * p4.y - p3.y * p4.x;
+    return { x: (a * (p3.x - p4.x) - (p1.x - p2.x) * b) / d, y: (a * (p3.y - p4.y) - (p1.y - p2.y) * b) / d };
+  }
+
+  function geometry(m, z, th, zr) {
+    const LA = { x: m.la.x, y: m.la.y + zr }, UA = { x: m.ua.x, y: m.ua.y + zr };
+    const lbp = bodyPt(m, m.lb.x, m.lb.y, z, th), ubp = bodyPt(m, m.ub.x, m.ub.y, z, th);
+    const LB = { x: lbp[0], y: lbp[1] }, UB = { x: ubp[0], y: ubp[1] };
+    let ic = lineIntersect(LA, LB, UA, UB);
+    let tanPhi;
+    if (!ic || ic.x < 0.05 || ic.x > 20) {
+      tanPhi = (LB.y - LA.y) / (LB.x - LA.x);
+      if (!ic || ic.x < 0.05 || ic.x > 20) ic = { x: 20, y: LA.y + tanPhi * (20 - LA.x) };
+      tanPhi = ic.y / ic.x;
+    } else tanPhi = ic.y / ic.x;
+    tanPhi = Math.max(-0.4, Math.min(1.2, tanPhi));
+    return { LA, LB, UA, UB, ic, tanPhi };
+  }
+
+  function run(p, asPct, opts = {}) {
+    const m = build(p, asPct);
+    const dt = 5e-5, tEnd = opts.tEnd || 2.6, recEvery = 0.002;
+    let kap = 0;
+    let t = 0, x = 0, v = 0, z = 0, zd = 0, th = 0, thd = 0, zf = 0, zfd = 0, zr = 0, zrd = 0, w = 0, wAng = 0;
+    let ax = 0;
+    const rec = [];
+    let nextRec = 0, t60 = null, t30 = null;
+    const vmin = 1.0;
+    while (t <= tEnd + 1e-9) {
+      // stations
+      const pf = bodyPt(m, m.L, m.yf0, z, th), pr = bodyPt(m, 0, m.yr0, z, th);
+      const sf = (pf[1] - m.yf0) - zf, sr = (pr[1] - m.yr0) - zr;
+      const sfd = zd + thd * pf[2] - zfd, srd = zd + thd * pr[2] - zrd;
+      // front suspension force (on body up, on wheel down)
+      let Ff = m.Fsf0 - m.kf * sf - (sfd > 0 ? m.cfExt : m.cfComp) * sfd;
+      if (sf > m.fExt) Ff -= m.kStop * (sf - m.fExt) + (sfd > 0 ? m.cStop * sfd : 0);
+      if (sf < -m.fComp) Ff += m.kStop * (-m.fComp - sf) - (sfd < 0 ? m.cStop * sfd : 0);
+      let Fr = m.Fsr0 - m.kr * sr - (srd > 0 ? m.crExt : m.crComp) * srd;
+      if (sr > m.rExt) Fr -= m.kStop * (sr - m.rExt) + (srd > 0 ? m.cStop * srd : 0);
+      if (sr < -m.rComp) Fr += m.kStop * (-m.rComp - sr) - (srd < 0 ? m.cStop * srd : 0);
+      // tires
+      const df = m.df0 - zf, dr = m.dr0 - zr;
+      const Nf = df > 0 ? Math.max(0, m.ktf * df - m.ctf * zfd) : 0;
+      const Nr = dr > 0 ? Math.max(0, m.ktr * dr - m.ctr * zrd) : 0;
+      // drive
+      const tr = m.p.rampT || 0.07, ramp = t < tr ? (t / tr) * (t / tr) * (3 - 2 * t / tr) : 1;
+      const wv = w * m.Rr, conv = Math.max(m.coupleRatio, 1 - (1 - m.coupleRatio) * wv / m.coupleV);
+      const Tw = ramp * Math.min(m.F0 * m.Rr * conv, m.P / Math.max(w, 1));
+      const slip = kap;
+      const kapd = ((w * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
+      let Fx = muCurve(m, slip, Nr) * Nr + m.cTire * (Nr / m.Wr) * m.sigma * kapd;
+      const Fcap = 1.05 * m.mup * Nr; if (Fx > Fcap) Fx = Fcap; if (Fx < -Fcap) Fx = -Fcap;
+      const Froll = 0.012 * (Nf + Nr) * (v > 0.01 ? 1 : 0), Faero = 0.5 * 1.2 * 0.8 * v * v;
+      ax = (Fx - Froll - Faero) / m.M;
+      if (v <= 0 && ax < 0) ax = 0;
+      const geo = geometry(m, z, th, zr);
+      const Flx = Fx - m.mur * ax, Fly = Flx * geo.tanPhi;
+      const Ffront = m.muf * ax + 0.012 * Nf;
+      // body
+      const cgY = m.hs + z;
+      const Fbody = Ff + Fr + Fly - m.ms * G;
+      let Mb = pf[2] * Ff + pr[2] * Fr;
+      Mb += (geo.ic.x - m.xs) * Fly - (geo.ic.y - cgY) * Flx;
+      Mb += (pf[1] - cgY) * Ffront;
+      const zdd = Fbody / m.ms, thdd = Mb / m.I;
+      const zfdd = (Nf - Ff - m.muf * G) / m.muf;
+      const zrdd = (Nr - Fr - Fly - m.mur * G) / m.mur;
+      const wd = (Tw - Fx * m.Rr) / m.J;
+
+      if (t >= nextRec - 1e-12) {
+        rec.push({
+          t, x: x / FT, v: v / FT, ax: ax / G, z: z / IN, th, zf: zf / IN, zr: zr / IN,
+          sf: sf / IN, sr: sr / IN, Nf: Nf / LBF, Nr: Nr / LBF, slip, Fx: Fx / LBF, wAng,
+          frontLift: Math.max(0, (zf - m.df0) / IN), as: geo.tanPhi * m.L / m.h0 * 100,
+          ic: { x: geo.ic.x / IN, y: geo.ic.y / IN },
+          dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN,
+        });
+        nextRec += recEvery;
+      }
+      // integrate (semi-implicit Euler)
+      v += ax * dt; if (v < 0) v = 0; x += v * dt;
+      zd += zdd * dt; z += zd * dt;
+      thd += thdd * dt; th += thd * dt;
+      zfd += zfdd * dt; zf += zfd * dt;
+      zrd += zrdd * dt; zr += zrd * dt;
+      kap += kapd * dt;
+      w += wd * dt; if (w < 0) w = 0; wAng += w * dt;
+      t += dt;
+      if (t30 === null && x >= 30 * FT) t30 = t;
+      if (t60 === null && x >= 60 * FT) t60 = t;
+      if (x >= (opts.stopFt || 80) * FT) break;
+    }
+    return { m, rec, t60, t30 };
+  }
+
+  function summarize(res) {
+    const r = res.rec, m = res.m;
+    const WrLb = m.Wr / LBF;
+    let peakNr = 0, peakNrT = 0, maxSqu = 0, maxRise = 0, maxLift = 0, maxLiftT = 0, peakG = 0, peakGT = 0;
+    let frontUp = 0;
+    for (const s of r) {
+      if (s.Nr > peakNr) { peakNr = s.Nr; peakNrT = s.t; }
+      if (s.sr < maxSqu) maxSqu = s.sr;
+      if (s.sr > maxRise) maxRise = s.sr;
+      if (s.frontLift > maxLift) { maxLift = s.frontLift; maxLiftT = s.t; }
+      if (s.ax > peakG) { peakG = s.ax; peakGT = s.t; }
+      if (s.frontLift > 0.05) frontUp += 0.002;
+    }
+    // spin: time in first 1.0 s with slip above 20%
+    let spinT = 0, hookT = null;
+    for (const s of r) {
+      if (s.t > 1.0) break;
+      if (s.slip > 0.2) spinT += 0.002;
+    }
+    for (const s of r) { if (s.t > 0.05 && s.slip < 0.2) { hookT = s.t; break; } }
+    // load dip after the peak: min within 0.35 s after peak vs peak
+    let dip = Infinity;
+    for (const s of r) if (s.t > peakNrT && s.t < peakNrT + 0.35) dip = Math.min(dip, s.Nr);
+    const dipPct = (peakNr - dip) / peakNr * 100;
+    const nr10 = r.find(s => s.t >= 0.10);
+    return {
+      t60: res.t60, t30: res.t30, peakNr, peakNrT, staticNr: WrLb, maxSqu, maxRise, maxLift, maxLiftT,
+      peakG, peakGT, spinT, hookT, dipPct, frontUp, nr10: nr10 ? nr10.Nr : 0,
+    };
+  }
+
+  return { run, summarize, build, bodyPt, geometry, IN, FT };
+})();
+if (typeof module !== 'undefined') module.exports = SIM;
+
+// ---------------------------------------------------------------- app
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const IN = 0.0254, LBF = 4.448222, REC_DT = 0.002;
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const PRESETS = {
+    fox:  { weight: 3250, wb: 100.5, cg: 20.5, frontPct: 56 },
+    sn95: { weight: 3450, wb: 101.3, cg: 20.5, frontPct: 57 },
+    s197: { weight: 3750, wb: 107.1, cg: 21.0, frontPct: 53 },
+    s550: { weight: 3900, wb: 107.1, cg: 20.5, frontPct: 53 },
+  };
+  const FORM_DEFAULTS = {
+    preset: 'fox', ...PRESETS.fox, launchG: 1.6, rwhp: 650, track: '2.2', rearTireDia: 28,
+    rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearRate: 320, icLen: 55, as: [27, 100, 120, 160],
+  };
+  const FIXED = {
+    unsprungF: 110, unsprungR: 260, frontTireDia: 26, rearTireK: 2200, frontTireK: 2400, frontRate: 220, di: 1.05,
+    rearComp: 3.0, rearExt: 3.5, wheelInertia: 15, slideRatio: 0.72, peakSlip: 0.15, coupleRatio: 0.7, coupleMph: 40,
+    decay: 0.25, rampT: 0.07, cTire: 9000, relax: 0.3, rearCompZeta: 0.35,
+  };
+  const FRONT_SHOCKS = { loose: { ext: 0.12, comp: 0.7 }, medium: { ext: 0.3, comp: 0.5 } };
+  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearRate', 'icLen'];
+
+  const S = {
+    form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
+    lanes: [], t: 0.42, tMax: 1.9, playing: false, speed: 0.25, exag: 2, geo: true, metric: 'Nr',
+    timers: [], dirty: true,
+  };
+  let C = {};
+  let dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+
+  // ------------------------------------------------------------ format helpers
+  const MINUS = '−';
+  const fmtInt = v => Math.round(v).toLocaleString('en-US');
+  const signed = (v, d = 2) => (v < -0.005 ? MINUS : v > 0.005 ? '+' : '') + Math.abs(v).toFixed(d);
+  const signedIn = (v, d = 2) => `${signed(v, d)} in`;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ------------------------------------------------------------ theme colors
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const g = n => cs.getPropertyValue(n).trim();
+    C = {
+      sky: g('--sky'), pad: g('--pad'), padEdge: g('--pad-edge'), padMark: g('--pad-mark'), padInk: g('--pad-ink'),
+      rubber: g('--rubber'), paint: g('--paint'), paintHi: g('--paint-hi'), glass: g('--glass'), trim: g('--trim'),
+      tire: g('--tire'), tireWall: g('--tire-wall'), rim: g('--rim'), rimDark: g('--rim-dark'), headlight: g('--headlight'),
+      taillight: g('--taillight'), smoke: g('--smoke'), overlay: g('--overlay'), overlay2: g('--overlay-2'), halo: g('--halo'),
+      surface: g('--surface'), ink: g('--ink'), ink2: g('--ink-2'), ink3: g('--ink-3'), line: g('--line'),
+      series: [g('--s1'), g('--s2'), g('--s3'), g('--s4')],
+    };
+  }
+
+  // ------------------------------------------------------------ form
+  function toParams(f) {
+    const fs = FRONT_SHOCKS[f.frontShock] || FRONT_SHOCKS.loose;
+    return {
+      ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, launchG: f.launchG, rwhp: f.rwhp,
+      mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: +f.rearShock, frontExtZeta: fs.ext, frontCompZeta: fs.comp,
+      frontExt: f.frontExt, rearRate: f.rearRate, icLen: f.icLen,
+    };
+  }
+  function buildAsInputs() {
+    const box = $('#as-inputs');
+    box.textContent = '';
+    for (let i = 0; i < 4; i++) {
+      const d = document.createElement('div'); d.className = 'field';
+      const lab = document.createElement('label'); lab.htmlFor = `as${i}`;
+      const key = document.createElement('i'); key.style.background = `var(--s${i + 1})`;
+      lab.append(key, document.createTextNode(` Lane ${i + 1}, %`));
+      const inp = document.createElement('input');
+      Object.assign(inp, { type: 'number', id: `as${i}`, min: 0, max: 300, step: 1 });
+      d.append(lab, inp); box.append(d);
+    }
+  }
+  function writeForm(f) {
+    $('#preset').value = f.preset;
+    for (const k of NUM_FIELDS) $('#' + k).value = f[k];
+    $('#track').value = f.track; $('#rearShock').value = f.rearShock; $('#frontShock').value = f.frontShock;
+    f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
+    $('#launchG-out').textContent = `${(+f.launchG).toFixed(2)} g`;
+  }
+  function readForm() {
+    const f = { ...S.form, as: [...S.form.as] };
+    f.preset = $('#preset').value;
+    for (const k of NUM_FIELDS) {
+      const el = $('#' + k), v = parseFloat(el.value);
+      if (Number.isFinite(v)) f[k] = clamp(v, +el.min, +el.max);
+    }
+    f.track = $('#track').value; f.rearShock = $('#rearShock').value; f.frontShock = $('#frontShock').value;
+    for (let i = 0; i < 4; i++) {
+      const el = $(`#as${i}`), v = parseFloat(el.value);
+      if (Number.isFinite(v)) f.as[i] = clamp(v, 0, 300);
+    }
+    return f;
+  }
+
+  // ------------------------------------------------------------ body drawing data
+  function bodyShapes(L, yr0, yf0, Rr, Rf) {
+    const FWB = 100.5;
+    const mx = X => (X < 0 ? X : X > FWB ? L + (X - FWB) : X * L / FWB);
+    const pts = [];
+    const P = (X, y) => pts.push([mx(X), y]);
+    const wells = new Path2D();
+    const arch = (cx, cy, r, yb) => {
+      const a = Math.asin(clamp((cy - yb) / r, 0.05, 0.95));
+      const a0 = Math.PI + a, a1 = -a, n = 24, ap = [];
+      for (let i = 0; i <= n; i++) {
+        const ang = a0 + (a1 - a0) * i / n;
+        const p = [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+        pts.push(p); ap.push(p);
+      }
+      wells.moveTo(ap[0][0], ap[0][1]);
+      for (const p of ap) wells.lineTo(p[0], p[1]);
+      wells.closePath();
+    };
+    P(-41.5, 11.2); P(-28, 10.2);
+    arch(0, yr0, Rr + 2.2, 10.0);
+    P(30, 8.7); P(60, 8.6);
+    arch(L, yf0, Rf + 2.3, 8.6);
+    [[122, 8.5], [131, 8.1], [137.5, 9.6], [139.2, 13.5], [139.4, 18.5], [138.4, 22.6], [135.5, 25.6], [129, 28.4],
+     [112, 31.2], [90, 33.6], [70.5, 35.3], [66.5, 36.2], [57, 41.6], [49, 46.4], [41.5, 50.2], [37, 51.1], [33, 51.6],
+     [25, 52.0], [18, 52.1], [11, 51.9], [6, 51.4], [1, 50.5], [-4, 49.2], [-11, 46.8], [-18, 44.2], [-24, 42.0],
+     [-30, 40.0], [-35.5, 39.3], [-37.6, 40.4], [-40.3, 39.9], [-41.9, 36.8], [-42.7, 31.5], [-43.0, 24.0],
+     [-43.2, 18.5], [-42.6, 13.5]].forEach(([x, y]) => P(x, y));
+    const outline = new Path2D();
+    outline.moveTo(pts[0][0], pts[0][1]);
+    for (const p of pts) outline.lineTo(p[0], p[1]);
+    outline.closePath();
+    const poly = arr => { const p = new Path2D(); arr.forEach(([x, y], i) => (i ? p.lineTo(mx(x), y) : p.moveTo(mx(x), y))); p.closePath(); return p; };
+    const glass = poly([[64.3, 37.3], [56.5, 41.4], [48.3, 45.5], [41.4, 49.0], [33, 50.4], [18, 50.8], [6, 50.2], [-4, 48.1],
+      [-17.0, 43.5], [-12.5, 40.6], [6, 38.8], [30, 38.4], [55, 38.0]]);
+    const head = poly([[138.4, 22.6], [135.5, 25.6], [131.2, 26.9], [131.6, 23.2]]);
+    const tail = poly([[-42.7, 31.5], [-43.0, 24.6], [-41.3, 24.8], [-41.0, 31.2]]);
+    const mirror = poly([[61, 37.4], [57.5, 40.8], [55.2, 40.2], [56.8, 37.2]]);
+    const lines = new Path2D();
+    lines.moveTo(mx(64.6), 36.6); lines.lineTo(mx(66.2), 9.4);
+    lines.moveTo(mx(18.6), 38.0); lines.lineTo(mx(20.2), 9.8);
+    lines.moveTo(mx(23), 31.2); lines.lineTo(mx(27.5), 31.2);
+    lines.moveTo(mx(-41), 33.2); lines.lineTo(mx(-30), 39.2);
+    return { outline, wells, glass, head, tail, mirror, lines, pillar: [[mx(17.4), 38.4], [mx(13.8), 50.8]], roundel: { x: mx(40.5), y: 25.2, r: 6.1 } };
+  }
+  function geomInches(m) {
+    const q = v => v / IN, pt = p => ({ x: q(p.x), y: q(p.y) });
+    const g = {
+      L: q(m.L), xs: q(m.xs), hs: q(m.hs), h0: q(m.h0), yr0: q(m.yr0), yf0: q(m.yf0), Rr: q(m.Rr), Rf: q(m.Rf),
+      dr0: q(m.dr0), df0: q(m.df0), la: pt(m.la), lb: pt(m.lb), ua: pt(m.ua), ub: pt(m.ub), staticNr: m.Wr / LBF, staticNf: m.Wf / LBF,
+    };
+    g.body = bodyShapes(g.L, g.yr0, g.yf0, g.Rr, g.Rf);
+    return g;
+  }
+
+  // ------------------------------------------------------------ simulation
+  function summarize(res, g) {
+    const r = res.rec;
+    const o = { t60: res.t60, staticNr: g.staticNr, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
+      peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
+    for (const s of r) {
+      if (s.ax > o.peakG) { o.peakG = s.ax; o.peakGT = s.t; }
+      if (s.t > 1.2) continue;
+      if (s.Nr > o.peakNr) { o.peakNr = s.Nr; o.peakNrT = s.t; }
+      o.maxSqu = Math.min(o.maxSqu, s.sr); o.maxRise = Math.max(o.maxRise, s.sr);
+      if (s.frontLift > o.maxLift) { o.maxLift = s.frontLift; o.maxLiftT = s.t; }
+      if (s.t <= 1.0 && s.slip > 0.2) o.spinT += REC_DT;
+      if (s.t > 0.02) { o.asMin = Math.min(o.asMin, s.as); o.asMax = Math.max(o.asMax, s.as); }
+    }
+    let dip = Infinity;
+    for (const s of r) if (s.t > o.peakNrT && s.t < o.peakNrT + 0.35) dip = Math.min(dip, s.Nr);
+    o.dipPct = Number.isFinite(dip) ? (o.peakNr - dip) / o.peakNr * 100 : 0;
+    const s10 = r[Math.round(0.1 / REC_DT)];
+    if (s10) o.nr10 = s10.Nr;
+    return o;
+  }
+  function buildPuffs(rec) {
+    const puffs = [];
+    for (let i = 0; i < rec.length; i += 4) {
+      const s = rec[i];
+      if (s.slip > 0.22 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - 0.22) / 0.6 + 0.3, 0.3, 1) });
+    }
+    return puffs;
+  }
+  function buildRubber(rec) {
+    const segs = []; let cur = null;
+    for (let i = 0; i < rec.length; i += 2) {
+      const s = rec[i];
+      if (s.slip > 0.2) {
+        const k = clamp((s.slip - 0.2) / 0.5 + 0.35, 0.35, 1);
+        if (!cur) { cur = { x0: s.x * 12 - 2, x1: s.x * 12 + 2, k }; segs.push(cur); }
+        else { cur.x1 = s.x * 12 + 2; cur.k = Math.max(cur.k, k); }
+      } else cur = null;
+    }
+    return segs;
+  }
+  function simulate() {
+    const t0 = performance.now();
+    const p = toParams(S.form);
+    S.lanes.forEach((l, i) => {
+      l.as = S.form.as[i];
+      const res = SIM.run(p, l.as, { tEnd: 2.8, stopFt: 90 });
+      l.rec = res.rec; l.g = geomInches(res.m); l.sum = summarize(res, l.g);
+      l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
+    });
+    const t60s = S.lanes.map(l => l.sum.t60).filter(Boolean);
+    const lastT = Math.min(...S.lanes.map(l => l.rec[l.rec.length - 1].t));
+    S.tMax = Math.round(Math.min(lastT, (t60s.length ? Math.max(...t60s) : 2.5) + 0.15) / REC_DT) * REC_DT;
+    S.t = clamp(S.t, 0, S.tMax);
+    const sc = $('#scrubber'); sc.max = S.tMax.toFixed(3);
+    const ms = Math.round(performance.now() - t0);
+    $('#sim-status').textContent = `Ran four launches in ${ms} ms.`;
+    S.lanes.forEach((l, i) => { l.el.asText.textContent = `${Math.round(l.as)}%`; });
+    renderSlip(); renderChart(); S.dirty = true;
+  }
+
+  const KEYS = ['x', 'v', 'ax', 'z', 'th', 'zf', 'zr', 'sf', 'sr', 'Nf', 'Nr', 'slip', 'wAng', 'frontLift', 'as', 'dr', 'df'];
+  function sampleAt(rec, t) {
+    const f = t / REC_DT; const i = Math.floor(f);
+    if (i >= rec.length - 1) return rec[rec.length - 1];
+    if (i < 0) return rec[0];
+    const a = rec[i], b = rec[i + 1], u = f - i, o = { t };
+    for (const k of KEYS) o[k] = a[k] + (b[k] - a[k]) * u;
+    return o;
+  }
+
+  // ------------------------------------------------------------ lanes DOM
+  const READOUTS = [
+    ['rear', 'Rear height'], ['front', 'Front tires'], ['load', 'Rear tire load'], ['slip', 'Slip'], ['accel', 'Accel'], ['t60', '60 ft'],
+  ];
+  function buildLanes() {
+    const box = $('#lanes'); box.textContent = '';
+    S.lanes = [0, 1, 2, 3].map(i => {
+      const art = document.createElement('article'); art.className = 'lane';
+      art.setAttribute('aria-label', `Lane ${i + 1}`);
+      const head = document.createElement('div'); head.className = 'lane-head';
+      const name = document.createElement('div'); name.className = 'lane-name';
+      const key = document.createElement('i'); key.className = 'key'; key.style.background = `var(--s${i + 1})`;
+      const as = document.createElement('span'); as.className = 'as';
+      const asText = document.createElement('span'); const small = document.createElement('small'); small.textContent = 'anti-squat';
+      as.append(asText, small); name.append(key, as);
+      const pills = document.createElement('div'); pills.className = 'pills';
+      const mk = () => { const p = document.createElement('span'); p.className = 'pill'; const d = document.createElement('i'); const b = document.createElement('b'); b.style.fontWeight = '600'; p.append(d, b); pills.append(p); return { p, b }; };
+      const trac = mk(), body = mk();
+      const ro = document.createElement('div'); ro.className = 'readouts';
+      const vals = {};
+      for (const [k, lab] of READOUTS) {
+        const d = document.createElement('div'); d.className = 'ro';
+        const a = document.createElement('span'); a.textContent = lab;
+        const b = document.createElement('span'); b.textContent = '–';
+        d.append(a, b); ro.append(d); vals[k] = b;
+      }
+      head.append(name, pills, ro);
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('role', 'img');
+      art.append(head, canvas); box.append(art);
+      return { i, el: { art, asText, trac, body, vals, canvas }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {} };
+    });
+  }
+  function sizeLanes() {
+    dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    for (const l of S.lanes) {
+      const W = Math.max(240, l.el.canvas.clientWidth || l.el.art.clientWidth);
+      const viewIn = clamp(W / 2.55, 240, 440);
+      const ppi = W / viewIn;
+      const H = Math.round(72 * ppi);
+      l.el.canvas.width = Math.round(W * dpr); l.el.canvas.height = Math.round(H * dpr);
+      l.el.canvas.style.height = H + 'px';
+      l.view = { W, H, ppi };
+    }
+    S.dirty = true;
+  }
+  function setText(l, k, v) { if (l.last[k] !== v) { l.last[k] = v; l.el.vals[k].textContent = v; } }
+  function setPill(l, which, text, tone) {
+    const key = which + 'P';
+    if (l.last[key] === text + tone) return;
+    l.last[key] = text + tone;
+    const o = l.el[which]; o.b.textContent = text; o.p.dataset.tone = tone;
+  }
+  function updateHead(l, s) {
+    setText(l, 'rear', signedIn(s.sr));
+    setText(l, 'front', s.frontLift > 0.02 ? `${s.frontLift.toFixed(2)} in up` : 'on track');
+    setText(l, 'load', `${fmtInt(s.Nr)} lb`);
+    setText(l, 'slip', `${Math.round(Math.max(0, s.slip) * 100)}%`);
+    setText(l, 'accel', `${Math.max(0, s.ax).toFixed(2)} g`);
+    setText(l, 't60', l.sum.t60 && S.t >= l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : '–');
+    if (S.t < 0.001) setPill(l, 'trac', 'Staged', 'neutral');
+    else if (s.slip > 0.2) setPill(l, 'trac', 'Spinning', 'critical');
+    else setPill(l, 'trac', 'Hooked', 'good');
+    let b = 'Level';
+    if (s.frontLift > 0.1) b = 'Front tires up';
+    else if (s.sr > 0.3) b = 'Separating';
+    else if (s.sr < -0.3) b = 'Squatting';
+    setPill(l, 'body', b, 'neutral');
+  }
+
+  // ------------------------------------------------------------ lane canvas
+  function lineIntersect(a, b, c, d) {
+    const den = (a[0] - b[0]) * (c[1] - d[1]) - (a[1] - b[1]) * (c[0] - d[0]);
+    if (Math.abs(den) < 1e-9) return null;
+    const p = a[0] * b[1] - a[1] * b[0], q = c[0] * d[1] - c[1] * d[0];
+    return [(p * (c[0] - d[0]) - (a[0] - b[0]) * q) / den, (p * (c[1] - d[1]) - (a[1] - b[1]) * q) / den];
+  }
+  function haloText(ctx, txt, x, y) {
+    ctx.lineWidth = 3; ctx.strokeStyle = C.halo; ctx.lineJoin = 'round';
+    ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y);
+  }
+  function drawWheel(ctx, cx, cy, R, rimR, ang, groundY, lw) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(cx - R - 4, cy - R - 4, 2 * R + 8, Math.max(0, groundY - (cy - R - 4))); ctx.clip();
+    ctx.fillStyle = C.tire; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = C.tireWall; ctx.lineWidth = Math.max(1, lw * 0.9);
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.83, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = C.rim; ctx.beginPath(); ctx.arc(cx, cy, rimR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = C.rimDark; ctx.lineWidth = Math.max(1.1, lw);
+    ctx.beginPath();
+    for (let j = 0; j < 5; j++) {
+      const a = ang + j * Math.PI * 2 / 5;
+      ctx.moveTo(cx + Math.cos(a) * rimR * 0.32, cy + Math.sin(a) * rimR * 0.32);
+      ctx.lineTo(cx + Math.cos(a) * rimR * 0.9, cy + Math.sin(a) * rimR * 0.9);
+    }
+    ctx.stroke();
+    ctx.fillStyle = C.rimDark; ctx.beginPath(); ctx.arc(cx, cy, rimR * 0.26, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  function drawLane(l, s, camX) {
+    const { W, H, ppi } = l.view, ctx = l.ctx, g = l.g, k = S.exag, col = C.series[l.i];
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const band = Math.max(16, 11 * ppi), groundY = H - band;
+    const carX = s.x * 12;
+    const originX = W * 0.5 - (g.L * 0.5 + 6) * ppi;
+    const sx = X => originX + (X - camX) * ppi, sy = Y => groundY - Y * ppi;
+    const mono = Math.max(9, Math.min(11, 4.2 * ppi));
+    // sky + pad
+    ctx.fillStyle = C.sky; ctx.fillRect(0, 0, W, groundY);
+    ctx.fillStyle = C.pad; ctx.fillRect(0, groundY, W, band);
+    ctx.fillStyle = C.padEdge; ctx.fillRect(0, groundY, W, 1);
+    // distance marks
+    const leftX = camX - originX / ppi, rightX = camX + (W - originX) / ppi;
+    ctx.font = `500 ${mono}px "IBM Plex Mono", ui-monospace, monospace`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    for (let f = Math.floor((leftX - g.L) / 60) * 5; g.L + f * 12 <= rightX + 1; f += 5) {
+      if (f === 0 || f === 60) continue;
+      const X = sx(g.L + f * 12);
+      ctx.fillStyle = C.padInk; ctx.globalAlpha = 0.55;
+      ctx.fillRect(Math.round(X), groundY + 1, 1, f % 10 === 0 ? band * 0.5 : band * 0.28);
+      ctx.globalAlpha = 1;
+      if (f % 10 === 0 && f > 0) { ctx.fillStyle = C.padInk; ctx.fillText(`${f} ft`, X + 3, groundY + band - 3); }
+    }
+    const beam = (Xw, label) => {
+      const X = sx(Xw); if (X < -60 || X > W + 60) return;
+      ctx.fillStyle = C.padMark; ctx.fillRect(X - 1.5, groundY + 1, 3, band - 1);
+      ctx.fillStyle = C.padInk; ctx.font = `600 ${mono + 1}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+      ctx.fillText(label, X + 5, groundY + band - 3);
+      ctx.font = `500 ${mono}px "IBM Plex Mono", ui-monospace, monospace`;
+    };
+    beam(g.L, 'START'); beam(g.L + 720, '60 FT');
+    // rubber laid down while spinning
+    for (const seg of l.rubber) {
+      if (seg.x0 > carX) break;
+      const x1 = Math.min(seg.x1, carX);
+      ctx.fillStyle = `rgba(${C.rubber}, ${0.22 + 0.3 * seg.k})`;
+      ctx.fillRect(sx(seg.x0), groundY + 1, Math.max(1, (x1 - seg.x0) * ppi), Math.max(2, band * 0.2));
+    }
+    // load into the track
+    if (S.geo) {
+      const barW = Math.max(4, 3.2 * ppi), maxH = band - 3, scale = maxH / 4200;
+      const bar = (Xw, N, N0) => {
+        const X = sx(Xw);
+        ctx.fillStyle = C.ink2; ctx.globalAlpha = 0.55;
+        ctx.fillRect(X - barW / 2, groundY + 1, barW, Math.max(0, N * scale));
+        ctx.globalAlpha = 1; ctx.fillStyle = C.ink;
+        ctx.fillRect(X - barW / 2 - 2, groundY + 1 + N0 * scale, barW + 4, 1);
+      };
+      bar(carX, s.Nr, g.staticNr); bar(carX + g.L, s.Nf, g.staticNf);
+    }
+    // body pose (drawn)
+    const zD = k * s.z, thD = k * s.th, cth = Math.cos(thD), sth = Math.sin(thD);
+    const bw = (px, py) => { const dx = px - g.xs, dy = py - g.hs; return [carX + g.xs + dx * cth - dy * sth, g.hs + zD + dx * sth + dy * cth]; };
+    const yR = g.Rr - s.dr + k * Math.max(0, s.zr - g.dr0);
+    const yF = g.Rf - s.df + k * s.frontLift;
+    const bodyTransform = () => {
+      ctx.translate(sx(carX), groundY); ctx.scale(ppi, -ppi);
+      ctx.translate(g.xs, g.hs + zD); ctx.rotate(thD); ctx.translate(-g.xs, -g.hs);
+    };
+    // wheel wells
+    ctx.save(); bodyTransform(); ctx.fillStyle = C.trim; ctx.fill(g.body.wells); ctx.restore();
+    // wheels
+    const lw = 0.9 * ppi, rimR = 7.6 * ppi;
+    drawWheel(ctx, sx(carX), sy(yR), g.Rr * ppi, rimR, s.wAng, groundY, lw);
+    drawWheel(ctx, sx(carX + g.L), sy(yF), g.Rf * ppi, rimR, (s.x * 12) / g.Rf, groundY, lw);
+    // body
+    ctx.save(); bodyTransform();
+    ctx.fillStyle = C.paint; ctx.fill(g.body.outline);
+    ctx.save(); ctx.clip(g.body.outline);
+    ctx.fillStyle = C.trim; ctx.globalAlpha = 0.32; ctx.fillRect(-60, -5, g.L + 220, 15.6); ctx.globalAlpha = 1;
+    ctx.fillStyle = col; ctx.fillRect(-60, 17.4, g.L + 220, 1.7);
+    ctx.restore();
+    ctx.fillStyle = C.glass; ctx.fill(g.body.glass);
+    ctx.fillStyle = C.paintHi; ctx.fill(g.body.mirror);
+    ctx.strokeStyle = C.paint; ctx.lineWidth = 2.4; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(...g.body.pillar[0]); ctx.lineTo(...g.body.pillar[1]); ctx.stroke();
+    ctx.strokeStyle = C.trim; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(0.35, 0.9 / ppi); ctx.stroke(g.body.lines); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.headlight; ctx.fill(g.body.head);
+    ctx.fillStyle = C.taillight; ctx.fill(g.body.tail);
+    const rd = g.body.roundel;
+    ctx.fillStyle = C.surface; ctx.beginPath(); ctx.arc(rd.x, rd.y, rd.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+    // roundel number
+    const rp = bw(rd.x, rd.y);
+    ctx.fillStyle = C.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.max(9, 6.6 * ppi)}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    ctx.fillText(String(Math.round(l.as)), sx(rp[0]), sy(rp[1]) + 0.5);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    // smoke
+    for (const p of l.puffs) {
+      if (p.tb > S.t) break;
+      const age = S.t - p.tb; if (age > 1.1) continue;
+      const X = p.x - 8 - 46 * age, Y = 4 + 30 * age, r = (4 + 34 * age) * (0.7 + 0.45 * p.k);
+      const a = 0.26 * p.k * Math.pow(1 - age / 1.1, 1.4);
+      ctx.fillStyle = `rgba(${C.smoke}, ${a.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(sx(X), sy(Y), r * ppi, 0, Math.PI * 2); ctx.fill();
+    }
+    // geometry overlay
+    if (S.geo) {
+      const P = q => [sx(q[0]), sy(q[1])];
+      const LA = [carX + g.la.x, g.la.y - g.yr0 + yR], UA = [carX + g.ua.x, g.ua.y - g.yr0 + yR];
+      const LB = bw(g.lb.x, g.lb.y), UB = bw(g.ub.x, g.ub.y);
+      const CP = [carX, 0];
+      let IC = lineIntersect(LA, LB, UA, UB);
+      const icOk = IC && IC[0] - carX > 4 && IC[0] - carX < 900 && Math.abs(IC[1]) < 200;
+      const tanPhi = icOk ? IC[1] / (IC[0] - carX) : (s.as / 100) * g.h0 / g.L;
+      const endX = carX + g.L + 44, endY = tanPhi * (endX - carX);
+      const cg = bw(g.xs, g.hs);
+      const p100 = [endX, (g.h0 + zD) * (endX - carX) / g.L];
+      ctx.lineCap = 'round';
+      // construction lines to IC
+      if (icOk) {
+        ctx.setLineDash([3, 4]); ctx.strokeStyle = C.overlay2; ctx.lineWidth = 1; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.moveTo(...P(LB)); ctx.lineTo(...P(IC)); ctx.moveTo(...P(UB)); ctx.lineTo(...P(IC)); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.setLineDash([]);
+      }
+      // 100% line
+      ctx.setLineDash([6, 4]); ctx.strokeStyle = C.overlay2; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(...P(CP)); ctx.lineTo(...P(p100)); ctx.stroke(); ctx.setLineDash([]);
+      // anti-squat line
+      ctx.strokeStyle = C.halo; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(...P(CP)); ctx.lineTo(...P([endX, endY])); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(...P(CP)); ctx.lineTo(...P([endX, endY])); ctx.stroke();
+      // bars
+      for (const [a, b] of [[LA, LB], [UA, UB]]) {
+        ctx.strokeStyle = C.halo; ctx.lineWidth = 5.5; ctx.beginPath(); ctx.moveTo(...P(a)); ctx.lineTo(...P(b)); ctx.stroke();
+        ctx.strokeStyle = C.overlay; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(...P(a)); ctx.lineTo(...P(b)); ctx.stroke();
+      }
+      for (const q of [LA, LB, UA, UB]) {
+        ctx.fillStyle = C.surface; ctx.strokeStyle = C.overlay; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(...P(q), 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      // CG
+      const [cx, cy] = P(cg), cr = 5;
+      ctx.fillStyle = C.surface; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.overlay;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, cr, -Math.PI / 2, 0); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, cr, Math.PI / 2, Math.PI); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = C.overlay; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.stroke();
+      // IC marker
+      ctx.font = `500 ${mono}px "IBM Plex Mono", ui-monospace, monospace`;
+      if (icOk) {
+        const [ix, iy] = P(IC);
+        if (ix > -20 && ix < W + 20) {
+          ctx.fillStyle = C.surface; ctx.strokeStyle = C.overlay; ctx.lineWidth = 1.7;
+          ctx.beginPath(); ctx.arc(ix, iy, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = C.ink; haloText(ctx, 'IC', ix + 7, iy - 6);
+        }
+      }
+      // labels at the front end of the lines
+      const [ex, ey] = P([endX, endY]), [hx, hy] = P(p100);
+      ctx.fillStyle = C.ink;
+      const asLab = `AS ${Math.round(s.as)}%`, lab100 = '100%';
+      const above = ey < hy;
+      haloText(ctx, asLab, ex + 5, ey + (above ? -2 : 11));
+      ctx.fillStyle = C.ink2;
+      haloText(ctx, lab100, hx + 5, hy + (above ? 11 : -2));
+    }
+    l.el.canvas.setAttribute('aria-label',
+      `${Math.round(l.as)}% anti-squat at ${S.t.toFixed(2)} s: rear ${signedIn(s.sr)}, front tires ${s.frontLift > 0.02 ? s.frontLift.toFixed(2) + ' in up' : 'on the track'}, rear tire load ${fmtInt(s.Nr)} lb`);
+  }
+
+  // ------------------------------------------------------------ chart
+  const METRICS = [
+    { key: 'Nr', name: 'Rear tire load', fmt: v => `${fmtInt(v)} lb`, tick: v => fmtInt(v), zero: true,
+      desc: 'Load on both rear tires. The jump in the first tenth of a second is the hit from the bars; the hairline marks the car sitting still.' },
+    { key: 'frontLift', name: 'Front tire height', fmt: v => `${v.toFixed(2)} in`, tick: v => v.toFixed(1), zero: true,
+      desc: 'How far the front tires are off the track. Zero means they are still touching.' },
+    { key: 'sr', name: 'Rear ride height', fmt: v => signedIn(v), tick: v => signed(v, 1), zero: true,
+      desc: 'Change in rear ride height. Below zero the rear squats; above zero the body separates from the axle.' },
+    { key: 'ax', name: 'Acceleration', fmt: v => `${v.toFixed(2)} g`, tick: v => v.toFixed(1), zero: true,
+      desc: 'Forward acceleration of the whole car.' },
+    { key: 'slip', name: 'Tire slip', scale: 100, fmt: v => `${Math.round(v)}%`, tick: v => `${Math.round(v)}%`, zero: true, cap: [-20, 160],
+      desc: 'How much faster the tread moves than the car. These tires grip best near 15%; well past that they are spinning.' },
+    { key: 'as', name: 'Live anti-squat', fmt: v => `${Math.round(v)}%`, tick: v => `${Math.round(v)}%`, zero: false,
+      desc: 'Anti-squat recalculated from where the bars sit at each instant. It climbs as a car separates and drops as it squats.' },
+  ];
+  const chart = { W: 600, H: 260, m: { l: 52, r: 14, t: 12, b: 30 }, x: null, y: null, els: {} };
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const mkS = (tag, attrs = {}, style = {}) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); Object.assign(e.style, style); return e; };
+  function niceTicks(lo, hi, n = 5) {
+    if (hi - lo < 1e-9) { hi = lo + 1; }
+    const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), err = step0 / mag;
+    const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+    const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, ticks = [];
+    for (let v = a; v <= b + step * 1e-6; v += step) ticks.push(+v.toFixed(10));
+    return { ticks, lo: a, hi: b };
+  }
+  function metricVal(M, s) { let v = s[M.key] * (M.scale || 1); if (M.cap) v = clamp(v, M.cap[0], M.cap[1]); return v; }
+  function buildMetricTabs() {
+    const box = $('#metric-tabs'); box.textContent = '';
+    for (const M of METRICS) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = M.name; b.dataset.k = M.key;
+      b.setAttribute('aria-pressed', String(M.key === S.metric));
+      b.addEventListener('click', () => { S.metric = M.key; $$('#metric-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === S.metric))); renderChart(); });
+      box.append(b);
+    }
+    const lg = $('#chart-legend'); lg.textContent = '';
+    for (let i = 0; i < 4; i++) {
+      const sp = document.createElement('span'); const k = document.createElement('i'); k.style.background = `var(--s${i + 1})`;
+      const t = document.createElement('span'); t.dataset.lane = i;
+      sp.append(k, t); lg.append(sp);
+    }
+  }
+  function renderChart() {
+    if (!S.lanes.length || !S.lanes[0].rec) return;
+    const M = METRICS.find(m => m.key === S.metric);
+    $('#metric-desc').textContent = M.desc;
+    $$('#chart-legend span[data-lane]').forEach(el => { el.textContent = `${Math.round(S.lanes[+el.dataset.lane].as)}% anti-squat`; });
+    const wrap = $('#chart-wrap'), svg = $('#chart');
+    const W = Math.max(280, wrap.clientWidth), H = W < 520 ? 220 : 270;
+    const m = chart.m; m.l = W < 520 ? 46 : 54;
+    chart.W = W; chart.H = H;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
+    svg.textContent = '';
+    let lo = Infinity, hi = -Infinity;
+    for (const l of S.lanes) for (const s of l.rec) { if (s.t > S.tMax) break; const v = metricVal(M, s); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (M.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (M.key === 'Nr') lo = 0;
+    const pad = (hi - lo) * 0.06; if (!M.zero || lo < 0) lo -= pad; hi += pad;
+    const yt = niceTicks(lo, hi, W < 520 ? 4 : 5);
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const X = t => m.l + (t / S.tMax) * pw, Y = v => m.t + (1 - (v - yt.lo) / (yt.hi - yt.lo)) * ph;
+    chart.X = X; chart.Y = Y; chart.M = M;
+    const grid = mkS('g');
+    for (const v of yt.ticks) {
+      const y = Y(v);
+      grid.append(mkS('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, 'stroke-width': 1 }, { stroke: Math.abs(v) < 1e-9 ? 'var(--axis)' : 'var(--line)' }));
+      const tx = mkS('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end' }); tx.textContent = M.tick(v); grid.append(tx);
+    }
+    const xstep = W < 520 ? 0.5 : S.tMax > 1.6 ? 0.25 : 0.2;
+    for (let t = 0; t <= S.tMax + 1e-6; t += xstep) {
+      const x = X(t);
+      const tx = mkS('text', { x, y: H - 10, 'text-anchor': t === 0 ? 'start' : 'middle' }); tx.textContent = t === 0 ? '0 s' : t.toFixed(2).replace(/0$/, ''); grid.append(tx);
+      grid.append(mkS('line', { x1: x, x2: x, y1: H - m.b, y2: H - m.b + 4, 'stroke-width': 1 }, { stroke: 'var(--axis)' }));
+    }
+    grid.append(mkS('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, 'stroke-width': 1 }, { stroke: 'var(--axis)' }));
+    svg.append(grid);
+    if (M.key === 'Nr') {
+      const y = Y(S.lanes[0].g.staticNr);
+      svg.append(mkS('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, 'stroke-width': 1 }, { stroke: 'var(--ink-3)' }));
+      const tx = mkS('text', { x: W - m.r - 2, y: y - 5, 'text-anchor': 'end' }); tx.textContent = 'sitting still'; svg.append(tx);
+    }
+    const lines = mkS('g', { fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+    S.lanes.forEach((l, i) => {
+      let d = '';
+      for (let j = 0; j < l.rec.length; j += 2) {
+        const s = l.rec[j]; if (s.t > S.tMax) break;
+        d += (j ? 'L' : 'M') + X(s.t).toFixed(1) + ' ' + Y(metricVal(M, s)).toFixed(1);
+      }
+      lines.append(mkS('path', { d }, { stroke: `var(--s${i + 1})` }));
+    });
+    svg.append(lines);
+    const hover = mkS('line', { y1: m.t, y2: H - m.b, 'stroke-width': 1, visibility: 'hidden' }, { stroke: 'var(--ink-3)' });
+    const play = mkS('line', { y1: m.t, y2: H - m.b, 'stroke-width': 1.5 }, { stroke: 'var(--ink)' });
+    svg.append(hover, play);
+    const dots = S.lanes.map((l, i) => { const c = mkS('circle', { r: 4, 'stroke-width': 2 }, { fill: `var(--s${i + 1})`, stroke: 'var(--surface)' }); svg.append(c); return c; });
+    const hit = mkS('rect', { x: m.l, y: m.t, width: pw, height: ph, fill: 'transparent' }, { cursor: 'crosshair' });
+    svg.append(hit);
+    chart.els = { hover, play, dots, hit, pw };
+    hit.addEventListener('pointermove', onChartMove);
+    hit.addEventListener('pointerdown', e => { hit.setPointerCapture(e.pointerId); chart.drag = true; setPlaying(false); onChartMove(e); });
+    hit.addEventListener('pointerup', e => { chart.drag = false; try { hit.releasePointerCapture(e.pointerId); } catch (_) {} });
+    hit.addEventListener('pointerleave', () => { if (!chart.drag) { hover.setAttribute('visibility', 'hidden'); $('#tooltip').hidden = true; } });
+    updatePlayhead();
+  }
+  function tFromEvent(e) {
+    const r = $('#chart').getBoundingClientRect();
+    const x = (e.clientX - r.left) * (chart.W / r.width);
+    return clamp((x - chart.m.l) / chart.els.pw * S.tMax, 0, S.tMax);
+  }
+  function onChartMove(e) {
+    const t = Math.round(tFromEvent(e) / REC_DT) * REC_DT;
+    if (chart.drag) { S.t = t; S.dirty = true; }
+    const x = chart.X(t);
+    chart.els.hover.setAttribute('x1', x); chart.els.hover.setAttribute('x2', x); chart.els.hover.setAttribute('visibility', 'visible');
+    const tt = $('#tooltip'); tt.textContent = '';
+    const head = document.createElement('div'); head.className = 'tt-time'; head.textContent = `${t.toFixed(3)} s`; tt.append(head);
+    S.lanes.forEach((l, i) => {
+      const s = sampleAt(l.rec, t);
+      const row = document.createElement('div'); row.className = 'tt-row';
+      const k = document.createElement('i'); k.style.background = `var(--s${i + 1})`;
+      const b = document.createElement('b'); b.textContent = chart.M.fmt(metricVal(chart.M, s));
+      const n = document.createElement('span'); n.textContent = `${Math.round(l.as)}% AS`;
+      row.append(k, b, n); tt.append(row);
+    });
+    tt.hidden = false;
+    const wrapR = $('#chart-wrap').getBoundingClientRect(), svgR = $('#chart').getBoundingClientRect();
+    const px = svgR.left - wrapR.left + x * (svgR.width / chart.W);
+    const w = tt.offsetWidth;
+    tt.style.left = (px + 14 + w > wrapR.width ? Math.max(0, px - 14 - w) : px + 14) + 'px';
+    tt.style.top = '8px';
+  }
+  function updatePlayhead() {
+    if (!chart.els.play) return;
+    const x = chart.X(S.t);
+    chart.els.play.setAttribute('x1', x); chart.els.play.setAttribute('x2', x);
+    S.lanes.forEach((l, i) => {
+      const s = sampleAt(l.rec, S.t);
+      chart.els.dots[i].setAttribute('cx', x); chart.els.dots[i].setAttribute('cy', chart.Y(metricVal(chart.M, s)));
+    });
+  }
+
+  // ------------------------------------------------------------ launch slip
+  function renderSlip() {
+    const L = S.lanes;
+    const t60s = L.map(l => l.sum.t60 || Infinity), best = Math.min(...t60s);
+    const maxDip = Math.max(...L.map(l => l.sum.dipPct));
+    const rows = [
+      ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => l.sum.t60 && l.sum.t60 - best < 0.0015],
+      ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
+      ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
+      ['Peak rear tire load', l => `${fmtInt(l.sum.peakNr)} lb`, l => `at ${l.sum.peakNrT.toFixed(2)} s`],
+      ['Load given back after the peak', l => `${Math.round(l.sum.dipPct)}%`, l => `within 0.35 s`],
+      ['Rear squat (−) or separation (+)', l => (-l.sum.maxSqu > l.sum.maxRise ? signedIn(l.sum.maxSqu) : signedIn(l.sum.maxRise)), null],
+      ['Front tire lift', l => (l.sum.maxLift > 0.02 ? `${l.sum.maxLift.toFixed(2)} in` : 'stays down'), l => (l.sum.maxLift > 0.02 ? `at ${l.sum.maxLiftT.toFixed(2)} s` : '')],
+      ['Time spinning in the first second', l => `${l.sum.spinT.toFixed(2)} s`, null],
+      ['Live anti-squat range', l => `${Math.round(l.sum.asMin)}–${Math.round(l.sum.asMax)}%`, null],
+    ];
+    const tb = $('#slip-table'); tb.textContent = '';
+    const thead = document.createElement('thead'), hr = document.createElement('tr');
+    const th0 = document.createElement('th'); th0.scope = 'col'; th0.textContent = 'Setting'; hr.append(th0);
+    L.forEach((l, i) => {
+      const th = document.createElement('th'); th.scope = 'col';
+      const k = document.createElement('span'); k.className = 'key'; k.style.background = `var(--s${i + 1})`;
+      th.append(k, document.createTextNode(`${Math.round(l.as)}%`)); hr.append(th);
+    });
+    thead.append(hr); tb.append(thead);
+    const tbody = document.createElement('tbody');
+    for (const [name, val, sub, isBest] of rows) {
+      const tr = document.createElement('tr');
+      const td0 = document.createElement('td'); td0.textContent = name; tr.append(td0);
+      for (const l of L) {
+        const td = document.createElement('td'); td.textContent = val(l);
+        if (sub) { const sm = document.createElement('small'); sm.textContent = sub(l); td.append(sm); }
+        if (isBest && isBest(l)) td.className = 'best';
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    tb.append(tbody);
+    const reads = $('#reads'); reads.textContent = '';
+    L.forEach((l, i) => {
+      const d = document.createElement('div'); d.className = 'read';
+      const bar = document.createElement('div'); bar.className = 'bar'; bar.style.background = `var(--s${i + 1})`;
+      const body = document.createElement('div');
+      const h = document.createElement('h3'); h.textContent = `${Math.round(l.as)}% anti-squat`;
+      const p = document.createElement('p'); p.textContent = describe(l, maxDip, best);
+      body.append(h, p); d.append(bar, body); reads.append(d);
+    });
+  }
+  function describe(l, maxDip, best) {
+    const s = l.sum, out = [];
+    const squ = -s.maxSqu, rise = s.maxRise;
+    if (squ > 0.5 && squ > rise) out.push(`The rear squats ${squ.toFixed(1)} in and the nose pitches up.`);
+    else if (rise > 0.5) out.push(`The bars lift the body ${rise.toFixed(1)} in off the axle.`);
+    else out.push('The rear stays within half an inch of ride height.');
+    out.push(`At 0.10 s the rear tires carry ${fmtInt(s.nr10)} lb, ${Math.round((s.nr10 / s.staticNr - 1) * 100)}% more than sitting still.`);
+    if (s.spinT > 0.6) out.push('At this launch hit the tires spin through most of the first second.');
+    else if (s.spinT > 0.04) out.push(`The tires spin for ${s.spinT.toFixed(2)} s, then hook.`);
+    else out.push('The tires hook without spinning.');
+    if (s.maxLift > 0.1) out.push(`Front tires come up ${s.maxLift.toFixed(1)} in, highest at ${s.maxLiftT.toFixed(2)} s.`);
+    else out.push('The front tires stay on the track.');
+    if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load, the biggest swing of the four. On a marginal track that swing is where tire shake starts.`);
+    if (s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
+    return out.join(' ');
+  }
+
+  // ------------------------------------------------------------ playback
+  function drawAll() {
+    const samples = S.lanes.map(l => sampleAt(l.rec, S.t));
+    const camX = samples.reduce((a, s) => a + s.x * 12, 0) / samples.length;
+    S.lanes.forEach((l, i) => { drawLane(l, samples[i], camX); updateHead(l, samples[i]); });
+    $('#scrubber').value = S.t.toFixed(3);
+    $('#clock').textContent = `${S.t.toFixed(3)} s`;
+    updatePlayhead();
+  }
+  function setPlaying(v) {
+    S.playing = v;
+    if (v && S.t >= S.tMax - 1e-6) S.t = 0;
+    $('#pp-text').textContent = v ? 'Pause' : 'Play';
+    $('#playpause').setAttribute('aria-label', v ? 'Pause' : 'Play');
+    $('#pp-icon').setAttribute('d', v ? 'M3 1.5h3v11H3zM8 1.5h3v11H8z' : 'M3 1.5v11l9-5.5z');
+  }
+  function bulbs(which, on) { $$(`.bulb[data-b="${which}"]`).forEach(b => b.classList.toggle('on', on)); }
+  function clearTree() { S.timers.forEach(clearTimeout); S.timers = []; ['s1', 's2', 'a', 'g'].forEach(b => bulbs(b, false)); }
+  function launch() {
+    clearTree(); setPlaying(false); S.t = 0; S.dirty = true;
+    if (reduceMotion) { setPlaying(true); return; }
+    bulbs('s1', true); bulbs('s2', true);
+    S.timers.push(setTimeout(() => bulbs('a', true), 450));
+    S.timers.push(setTimeout(() => { bulbs('a', false); bulbs('g', true); setPlaying(true); }, 850));
+    S.timers.push(setTimeout(() => clearTree(), 2600));
+  }
+  let lastNow = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
+    if (S.playing) {
+      S.t += dt * S.speed;
+      if (S.t >= S.tMax) { S.t = S.tMax; setPlaying(false); }
+      S.dirty = true;
+    }
+    if (S.dirty) { S.dirty = false; drawAll(); }
+    requestAnimationFrame(frame);
+  }
+
+  // ------------------------------------------------------------ wiring
+  function wire() {
+    $('#launch').addEventListener('click', launch);
+    $('#playpause').addEventListener('click', () => { clearTree(); setPlaying(!S.playing); });
+    $('#scrubber').addEventListener('input', e => { clearTree(); setPlaying(false); S.t = clamp(+e.target.value, 0, S.tMax); S.dirty = true; });
+    const seg = (id, key, after) => $$(`#${id} button`).forEach(b => b.addEventListener('click', () => {
+      S[key] = +b.dataset.v; $$(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x === b))); S.dirty = true; after && after();
+    }));
+    seg('speed', 'speed'); seg('exag', 'exag', updateExagNote);
+    $('#geo').addEventListener('change', e => { S.geo = e.target.checked; S.dirty = true; });
+    let deb = null;
+    const onForm = () => {
+      $('#launchG-out').textContent = `${(+$('#launchG').value).toFixed(2)} g`;
+      clearTimeout(deb); deb = setTimeout(() => { S.form = readForm(); simulate(); }, 160);
+    };
+    $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });
+    $('#setup').addEventListener('submit', e => e.preventDefault());
+    $('#preset').addEventListener('change', () => {
+      const pr = PRESETS[$('#preset').value];
+      for (const k in pr) $('#' + k).value = pr[k];
+      onForm();
+    });
+    $('#reset').addEventListener('click', () => { S.form = JSON.parse(JSON.stringify(FORM_DEFAULTS)); writeForm(S.form); simulate(); });
+    document.addEventListener('keydown', e => {
+      if (e.code !== 'Space' || e.repeat) return;
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (['input', 'select', 'textarea', 'button'].includes(tag)) return;
+      e.preventDefault(); clearTree(); setPlaying(!S.playing);
+    });
+    const ro = new ResizeObserver(() => { sizeLanes(); renderChart(); });
+    ro.observe($('#lanes')); ro.observe($('#chart-wrap'));
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const retheme = () => { readColors(); S.dirty = true; };
+    mq.addEventListener ? mq.addEventListener('change', retheme) : mq.addListener(retheme);
+    new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { S.dirty = true; renderChart(); });
+  }
+  function updateExagNote() {
+    $('#exag-note').textContent = S.exag === 1 ? 'Vertical motion drawn to true scale.' : `Vertical motion drawn ×${S.exag}. Readouts are true inches.`;
+  }
+  function syncControls() {
+    $$('#speed button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.speed)));
+    $$('#exag button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.exag)));
+    $('#geo').checked = S.geo; updateExagNote();
+  }
+
+  function start(data) {
+    data = data || {};
+    if (data.form && Array.isArray(data.form.as)) S.form = { ...S.form, ...data.form };
+    for (const k of ['speed', 'exag', 'geo', 'metric']) if (data[k] !== undefined) S[k] = data[k];
+    readColors(); buildAsInputs(); buildLanes(); buildMetricTabs(); writeForm(S.form); syncControls(); wire();
+    sizeLanes();
+    simulate();
+    if (typeof data.t === 'number') S.t = clamp(data.t, 0, S.tMax);
+    else {
+      const l4 = S.lanes[3].sum;
+      S.t = l4.maxLift > 0.1 ? clamp(Math.round(l4.maxLiftT / REC_DT) * REC_DT, 0.3, 0.6) : 0.42;
+    }
+    S.dirty = true;
+    requestAnimationFrame(frame);
+    window.claude?.hot?.snapshot?.(() => ({ form: S.form, t: S.t, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric }));
+  }
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
