@@ -1,12 +1,15 @@
 <title>Mustang Anti-Squat Lab</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="Side-by-side launch simulation of one Mustang at 27%, 100%, 120% and 160% rear anti-squat.">
+<meta name="description" content="Side-by-side launch simulation of one Mustang at four rear anti-squat settings.">
+<meta name="theme-color" content="#e9edf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0f12" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-/* Layout: one working column. Control strip, then four stacked drag lanes as the hero,
-   then traces, the launch slip, and the setup sheet. Concrete-pad neutrals, timing-board type. */
+/* Layout: phone = app shell with a bottom tab bar (Launch, Traces, Results, Setup, Guide) and a
+   docked transport; wide = one working column with every view stacked. Concrete-pad neutrals,
+   timing-board type, lane colors carry identity everywhere. */
 :root {
   --bg: #e9edf1;
   --surface: #ffffff;
@@ -31,6 +34,7 @@
   --pad-mark: #ffffff;
   --pad-ink: #58626c;
   --rubber: 24, 26, 28;
+  --shadow: 18, 22, 26;
   --paint: #29313b;
   --paint-hi: #3d4753;
   --glass: #91a4b5;
@@ -45,9 +49,10 @@
   --overlay: #12171c;
   --overlay-2: #4f5a65;
   --halo: rgba(255, 255, 255, 0.85);
+  --bar-bg: rgba(255, 255, 255, 0.92);
 
   --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   --step--1: 0.8125rem;
@@ -56,16 +61,17 @@
   --step-2: 1.5rem;
   --step-3: clamp(2.1rem, 5vw, 3.4rem);
   --radius: 10px;
+  --tabbar-h: 60px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0c0f12; --surface: #14191e; --surface-2: #1a2026; --ink: #e6eaee; --ink-2: #9aa4ae; --ink-3: #737d87;
     --line: #283038; --axis: #424b54; --focus: #5aa2f5; --go: #22b45c; --go-ink: #04120a;
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
-    --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0;
+    --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0; --shadow: 0, 0, 0;
     --paint: #aeb8c2; --paint-hi: #c9d2da; --glass: #3a4754; --trim: #0a0c0e; --tire: #0c0d0f; --tire-wall: #30353b;
     --rim: #8e99a4; --rim-dark: #5b6570; --headlight: #f3f0d9; --taillight: #d8454c; --smoke: 150, 158, 166;
-    --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85);
+    --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85); --bar-bg: rgba(20, 25, 30, 0.94);
     color-scheme: dark;
   }
 }
@@ -73,35 +79,44 @@
   --bg: #0c0f12; --surface: #14191e; --surface-2: #1a2026; --ink: #e6eaee; --ink-2: #9aa4ae; --ink-3: #737d87;
   --line: #283038; --axis: #424b54; --focus: #5aa2f5; --go: #22b45c; --go-ink: #04120a;
   --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
-  --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0;
+  --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0; --shadow: 0, 0, 0;
   --paint: #aeb8c2; --paint-hi: #c9d2da; --glass: #3a4754; --trim: #0a0c0e; --tire: #0c0d0f; --tire-wall: #30353b;
   --rim: #8e99a4; --rim-dark: #5b6570; --headlight: #f3f0d9; --taillight: #d8454c; --smoke: 150, 158, 166;
-  --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85);
+  --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85); --bar-bg: rgba(20, 25, 30, 0.94);
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 body {
+  margin: 0;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--step-0);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
-.page {
+[hidden] { display: none !important; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.app {
   max-width: 1180px;
   margin: 0 auto;
   padding-block: 28px 56px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
 }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.05; }
 h2 { font-size: var(--step-2); font-weight: 700; letter-spacing: 0.01em; text-transform: uppercase; }
 h3 { font-size: var(--step-1); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
 p { margin: 0; }
+button { font-family: inherit; }
 .label {
   font-family: var(--font-display);
   font-weight: 600;
@@ -110,23 +125,27 @@ p { margin: 0; }
   text-transform: uppercase;
   color: var(--ink-2);
 }
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.phone-only { display: none !important; }
 
 /* Masthead */
 .masthead { display: grid; gap: 10px; }
 .masthead h1 { font-size: var(--step-3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.005em; }
 .masthead .dek { max-width: 68ch; color: var(--ink-2); font-size: 1rem; }
 .masthead .dek strong { color: var(--ink); font-weight: 600; }
+.topbar { display: none; }
+.brand-mark { width: 26px; height: 26px; flex: none; border-radius: 7px; }
 
-/* Control strip */
+/* Controls */
 .controls {
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 12px 14px;
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
 }
-.launch-group { display: flex; align-items: center; gap: 12px; }
-.tree { display: grid; grid-template-columns: repeat(2, 10px); gap: 3px; padding: 5px; border-radius: 6px; background: var(--trim); }
+.transport { display: flex; align-items: center; gap: 12px; flex: 1 1 520px; min-width: 0; }
+.view-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.tree { display: grid; grid-template-columns: repeat(2, 10px); gap: 3px; padding: 5px; border-radius: 6px; background: var(--trim); flex: none; }
 .bulb { width: 10px; height: 10px; border-radius: 50%; background: #2a3036; transition: background-color 60ms linear, box-shadow 60ms linear; }
 .bulb.stage.on { background: #f5f2e3; box-shadow: 0 0 6px #f5f2e3; }
 .bulb.amber.on { background: #ffb20f; box-shadow: 0 0 7px #ffb20f; }
@@ -134,25 +153,27 @@ p { margin: 0; }
 .btn {
   font: 600 var(--step-0)/1 var(--font-body);
   border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
-  padding: 9px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 38px;
+  padding: 9px 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; flex: none;
 }
 .btn:hover { border-color: var(--axis); }
-.btn-go { background: var(--go); border-color: var(--go); color: var(--go-ink); font-family: var(--font-display); font-size: 1.15rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 9px 18px; }
+.btn:active { transform: translateY(1px); }
+.btn-go { background: var(--go); border-color: var(--go); color: var(--go-ink); font-family: var(--font-display); font-size: 1.2rem; letter-spacing: 0.07em; text-transform: uppercase; padding: 9px 20px; }
 .btn-go:hover { filter: brightness(1.06); border-color: var(--go); }
-.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn svg { width: 15px; height: 15px; fill: currentColor; }
+.icon-btn { padding: 9px 12px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
 .seg button {
   font: 500 var(--step--1)/1 var(--font-mono); padding: 9px 10px; border: 0; background: transparent; color: var(--ink-2);
-  cursor: pointer; min-height: 36px;
+  cursor: pointer; min-height: 38px; min-width: 40px;
 }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-.scrub { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; min-width: 0; }
-.scrub input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ink); }
+.scrub { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.scrub input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ink); height: 28px; }
 .clock { font: 500 1.05rem/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 7.2ch; text-align: right; }
 .ctl-group { display: flex; align-items: center; gap: 8px; }
-.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: var(--step--1); color: var(--ink-2); }
-.switch input { width: 16px; height: 16px; accent-color: var(--ink); margin: 0; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: var(--step--1); color: var(--ink-2); min-height: 38px; }
+.switch input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
 
 /* Lanes */
 .lanes { display: grid; gap: 10px; }
@@ -162,8 +183,8 @@ p { margin: 0; }
   border-bottom: 1px solid var(--line);
 }
 .lane-name { display: flex; align-items: center; gap: 9px; min-width: 11.5rem; }
-.lane-name .key { width: 22px; height: 4px; border-radius: 2px; }
-.lane-name .as { font: 700 1.45rem/1 var(--font-display); letter-spacing: 0.01em; }
+.lane-name .key { width: 22px; height: 4px; border-radius: 2px; flex: none; }
+.lane-name .as { font: 700 1.45rem/1 var(--font-display); letter-spacing: 0.01em; white-space: nowrap; }
 .lane-name .as small { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0.06em; text-transform: uppercase; margin-left: 4px; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .pill {
@@ -171,28 +192,30 @@ p { margin: 0; }
   border: 1px solid var(--line); background: var(--surface-2); font: 600 0.72rem/1.2 var(--font-display);
   letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
 }
-.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); display: inline-block; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); display: inline-block; flex: none; }
 .pill[data-tone="good"] i { background: var(--good); }
+.pill[data-tone="good"] { color: var(--ink); }
 .pill[data-tone="critical"] { color: var(--ink); border-color: color-mix(in srgb, var(--critical) 45%, var(--line)); }
 .pill[data-tone="critical"] i { background: var(--critical); }
 .readouts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-left: auto; }
 .ro { display: grid; gap: 0; min-width: 4.6rem; }
-.ro span:first-child { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+.ro span:first-child { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .ro span:last-child { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lane canvas { display: block; width: 100%; }
 .lane-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--ink-3); font-size: var(--step--1); }
-.legend-geo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.legend-geo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: var(--step--1); color: var(--ink-2); }
 .legend-geo span { display: inline-flex; align-items: center; gap: 6px; }
-.legend-geo svg { width: 22px; height: 10px; overflow: visible; }
+.legend-geo svg { width: 22px; height: 10px; overflow: visible; flex: none; }
 
 /* Cards */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: grid; gap: 14px; }
-.card-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.card-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; min-width: 0; }
+.card-head > .card-title { display: grid; gap: 4px; }
 .card-head p { color: var(--ink-2); font-size: var(--step--1); max-width: 60ch; }
-.metric-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.metric-tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
 .metric-tabs button {
-  font: 500 var(--step--1)/1 var(--font-body); padding: 8px 11px; border-radius: 999px; border: 1px solid var(--line);
-  background: var(--surface-2); color: var(--ink-2); cursor: pointer; min-height: 34px;
+  font: 500 var(--step--1)/1 var(--font-body); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); cursor: pointer; min-height: 36px; white-space: nowrap;
 }
 .metric-tabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--step--1); color: var(--ink-2); }
@@ -210,15 +233,15 @@ p { margin: 0; }
 .tooltip .tt-row i { width: 14px; height: 2px; border-radius: 1px; }
 .tooltip .tt-row b { font: 600 0.86rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
 .tooltip .tt-row span { color: var(--ink-2); }
-.chart-note { color: var(--ink-3); font-size: var(--step--1); }
+.note { color: var(--ink-3); font-size: var(--step--1); }
 
-/* Launch slip */
+/* Results */
 .slip-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .table-wrap { overflow-x: auto; }
-table.slip { border-collapse: collapse; width: 100%; min-width: 520px; font-size: var(--step--1); }
+table.slip { border-collapse: collapse; width: 100%; font-size: var(--step--1); }
 table.slip th, table.slip td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
-table.slip th:first-child, table.slip td:first-child { text-align: left; }
-table.slip thead th { font: 600 0.8rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+table.slip th:first-child, table.slip td:first-child { text-align: left; padding-left: 0; }
+table.slip thead th { font: 600 0.8rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 table.slip thead th .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 table.slip td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.slip td:first-child { font-family: var(--font-body); white-space: normal; color: var(--ink-2); }
@@ -239,218 +262,346 @@ legend { padding: 0; margin-bottom: 2px; }
 .field label { font-size: var(--step--1); color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
 .field label output { font-family: var(--font-mono); color: var(--ink); }
 .field input[type="number"], .field select {
-  font: 500 var(--step-0)/1.2 var(--font-mono); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
-  background: var(--surface-2); color: var(--ink); width: 100%; min-height: 38px;
+  font: 500 1rem/1.2 var(--font-mono); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); width: 100%; min-height: 42px;
 }
-.field input[type="range"] { width: 100%; accent-color: var(--ink); }
+.field input[type="range"] { width: 100%; accent-color: var(--ink); height: 30px; }
 .as-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .as-inputs .field label { justify-content: flex-start; align-items: center; }
 .as-inputs .field label i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 .setup-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-3); font-size: var(--step--1); }
 
-/* Notes */
-.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.notes ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: var(--ink-2); font-size: var(--step--1); }
-.notes li strong { color: var(--ink); font-weight: 600; }
+/* Guide */
+.guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.guide-grid .wide { grid-column: 1 / -1; }
+.card ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: var(--ink-2); font-size: var(--step--1); }
+.card li strong { color: var(--ink); font-weight: 600; }
+.diagram { overflow-x: auto; }
+.diagram svg { display: block; width: 100%; height: auto; }
+.diagram text { font-family: var(--font-mono); font-size: 15px; fill: var(--ink-2); }
+.diagram .t-strong { fill: var(--ink); font-weight: 500; }
+
+/* Tab bar (phone only) */
+.tabbar { display: none; }
 
 @media (max-width: 980px) {
   .slip-grid { grid-template-columns: minmax(0, 1fr); }
   .setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 640px) {
-  .page { gap: 22px; padding-block: 18px 40px; }
-  .setup-grid, .notes { grid-template-columns: minmax(0, 1fr); }
-  .readouts { margin-left: 0; gap: 4px 14px; }
-  .ro { min-width: 4.1rem; }
-  .lane-name { min-width: 0; }
-  .card { padding: 14px; }
+
+/* ---------- Phone app shell ---------- */
+@media (max-width: 760px) {
+  .phone-only { display: revert !important; }
+  .wide-only { display: none !important; }
+  .app { padding-block: 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px); gap: 12px; }
+  main { gap: 12px; }
+  .masthead .intro { display: none; }
+  .topbar {
+    display: flex; align-items: center; gap: 10px; min-height: 52px;
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 6; background: var(--bg);
+    margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar .brand { font: 700 1.25rem/1 var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+  .setup-chip {
+    margin-left: auto; min-width: 0; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 500 0.78rem/1 var(--font-mono); color: var(--ink-2); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px 11px; cursor: pointer;
+  }
+  .app[data-view="launch"] .view:not(.view-launch),
+  .app[data-view="traces"] .view:not(.view-traces),
+  .app[data-view="results"] .view:not(.view-results),
+  .app[data-view="setup"] .view:not(.view-setup),
+  .app[data-view="guide"] .view:not(.view-guide) { display: none; }
+  .view { gap: 10px; }
+  .view-launch { display: flex; flex-direction: column; }
+  .view-launch .lanes { order: 1; gap: 8px; }
+  .view-launch .lane-foot { display: none; }
+  .controls {
+    order: 2; position: sticky; top: auto; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
+    padding: 10px; gap: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  }
+  .transport { flex: 1 1 100%; gap: 8px; }
+  .transport .tree { display: none; }
+  .btn-go { padding: 9px 14px; font-size: 1.1rem; }
+  .clock { min-width: 6.4ch; font-size: 0.95rem; }
+  .view-opts { display: none; flex: 1 1 100%; justify-content: space-between; gap: 10px; }
+  .controls.open .view-opts { display: flex; }
+  .lane-head { padding: 7px 10px 6px; gap: 4px 10px; }
+  .lane-name { min-width: 0; gap: 7px; }
+  .lane-name .as { font-size: 1.25rem; }
+  .lane-name .as small { font-size: 0.78rem; }
+  .pills { margin-left: auto; gap: 4px; }
+  .pill { font-size: 0.64rem; padding: 2px 7px 2px 6px; }
+  .readouts { margin-left: 0; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 8px; }
+  .ro { min-width: 0; }
+  .ro span:first-child { font-size: 0.6rem; }
+  .ro span:last-child { font-size: 0.8rem; }
+  .ro.ro-x { display: none; }
+  .card { padding: 14px; gap: 12px; border-radius: 12px; }
+  h2 { font-size: 1.35rem; }
+  .card-head > .metric-tabs { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% + 28px); margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; }
+  .metric-tabs::-webkit-scrollbar { display: none; }
+  .slip-grid { gap: 14px; }
+  table.slip { font-size: 0.75rem; }
+  table.slip th, table.slip td { padding: 7px 4px; }
+  table.slip td small { display: none; }
+  table.slip thead th .key { display: block; width: 100%; margin: 0 0 4px; }
+  .setup-grid, .guide-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .tabbar {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
+    background: var(--bar-bg); border-top: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  .tabbar button {
+    height: var(--tabbar-h); border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+    display: grid; place-items: center; align-content: center; gap: 3px; padding: 6px 2px;
+    font: 600 0.7rem/1 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase;
+  }
+  .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar button[aria-current="page"] { color: var(--ink); }
+  .tabbar button[aria-current="page"] svg { stroke-width: 2.2; }
+}
+@media (max-width: 760px) and (orientation: landscape) and (max-height: 520px) {
+  .view-launch .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readouts { display: none; }
+  .controls { bottom: calc(var(--tabbar-h) + 6px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .bulb { transition: none; }
 }
 </style>
 
-<div class="page">
+<div class="app" id="app" data-view="launch">
   <header class="masthead">
-    <div class="label">Rear 4-link · launch model · same car, four bar settings</div>
-    <h1>Mustang Anti-Squat Lab</h1>
-    <p class="dek">Four copies of the same Mustang leave the line together. The only thing that changes is rear anti-squat:
-      <strong>27%</strong>, <strong>100%</strong>, <strong>120%</strong> and <strong>160%</strong>.
-      Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number below comes from the physics model running in this page, so change the car in the setup sheet and the run updates.</p>
+    <div class="topbar">
+      <svg class="brand-mark" viewBox="0 0 108 108" aria-hidden="true"><use href="#icon-art"/></svg>
+      <span class="brand">Anti-Squat Lab</span>
+      <button class="setup-chip" id="setup-chip" type="button" aria-label="Open setup sheet">Fox body</button>
+    </div>
+    <div class="intro">
+      <div class="label">Rear 4-link · launch model · same car, four bar settings</div>
+      <h1>Mustang Anti-Squat Lab</h1>
+      <p class="dek">Four copies of the same Mustang leave the line together. The only thing that changes is rear anti-squat:
+        <strong id="dek-as">27%, 100%, 120% and 160%</strong>.
+        Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number comes from the physics model running on this page, so change the car in the setup sheet and the run updates.</p>
+    </div>
   </header>
 
-  <section class="controls" aria-label="Playback">
-    <div class="launch-group">
-      <div class="tree" aria-hidden="true">
-        <span class="bulb stage" data-b="s1"></span><span class="bulb stage" data-b="s2"></span>
-        <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
-        <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
-        <span class="bulb green" data-b="g"></span><span class="bulb green" data-b="g"></span>
-      </div>
-      <button class="btn btn-go" id="launch" type="button">Launch</button>
-      <button class="btn" id="playpause" type="button" aria-label="Play">
-        <svg viewBox="0 0 14 14" aria-hidden="true"><path id="pp-icon" d="M3 1.5v11l9-5.5z"/></svg><span id="pp-text">Play</span>
-      </button>
-    </div>
-    <div class="scrub">
-      <label class="label" for="scrubber">Time</label>
-      <input type="range" id="scrubber" min="0" max="1.9" step="0.002" value="0.42">
-      <span class="clock" id="clock">0.420 s</span>
-    </div>
-    <div class="ctl-group">
-      <span class="label">Speed</span>
-      <div class="seg" id="speed" role="group" aria-label="Playback speed">
-        <button type="button" data-v="0.1" aria-pressed="false">0.1×</button>
-        <button type="button" data-v="0.25" aria-pressed="true">0.25×</button>
-        <button type="button" data-v="0.5" aria-pressed="false">0.5×</button>
-        <button type="button" data-v="1" aria-pressed="false">1×</button>
-      </div>
-    </div>
-    <div class="ctl-group">
-      <span class="label">Motion</span>
-      <div class="seg" id="exag" role="group" aria-label="Vertical motion scale">
-        <button type="button" data-v="1" aria-pressed="false">True</button>
-        <button type="button" data-v="2" aria-pressed="true">×2</button>
-        <button type="button" data-v="3" aria-pressed="false">×3</button>
-      </div>
-    </div>
-    <label class="switch"><input type="checkbox" id="geo" checked> Bars, IC and lines</label>
-  </section>
+  <main>
+    <section class="view view-launch" aria-label="Launch">
+      <section class="controls" id="controls" aria-label="Playback">
+        <div class="transport">
+          <div class="tree" aria-hidden="true">
+            <span class="bulb stage" data-b="s1"></span><span class="bulb stage" data-b="s2"></span>
+            <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
+            <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
+            <span class="bulb green" data-b="g"></span><span class="bulb green" data-b="g"></span>
+          </div>
+          <button class="btn btn-go" id="launch" type="button">Launch</button>
+          <button class="btn icon-btn" id="playpause" type="button" aria-label="Play">
+            <svg viewBox="0 0 14 14" aria-hidden="true"><path id="pp-icon" d="M3 1.5v11l9-5.5z"/></svg><span id="pp-text" class="wide-only">Play</span>
+          </button>
+          <div class="scrub">
+            <label class="label wide-only" for="scrubber">Time</label>
+            <input type="range" id="scrubber" min="0" max="1.9" step="0.002" value="0.42" aria-label="Time">
+            <span class="clock" id="clock">0.420 s</span>
+          </div>
+          <button class="btn icon-btn phone-only" id="opts-toggle" type="button" aria-expanded="false" aria-controls="view-opts" aria-label="Playback options">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7.2a2 2 0 0 1 3.6 0H14v1.5h-1.2a2 2 0 0 1-3.6 0H2zM2 10.5h1.2a2 2 0 0 1 3.6 0H14V12H6.8a2 2 0 0 1-3.6 0H2z"/></svg>
+          </button>
+        </div>
+        <div class="view-opts" id="view-opts">
+          <div class="ctl-group">
+            <span class="label">Speed</span>
+            <div class="seg" id="speed" role="group" aria-label="Playback speed">
+              <button type="button" data-v="0.1" aria-pressed="false">0.1×</button>
+              <button type="button" data-v="0.25" aria-pressed="true">¼×</button>
+              <button type="button" data-v="0.5" aria-pressed="false">½×</button>
+              <button type="button" data-v="1" aria-pressed="false">1×</button>
+            </div>
+          </div>
+          <div class="ctl-group">
+            <span class="label">Motion</span>
+            <div class="seg" id="exag" role="group" aria-label="Vertical motion scale">
+              <button type="button" data-v="1" aria-pressed="false">True</button>
+              <button type="button" data-v="2" aria-pressed="true">×2</button>
+              <button type="button" data-v="3" aria-pressed="false">×3</button>
+            </div>
+          </div>
+          <label class="switch"><input type="checkbox" id="geo" checked> Bars and lines</label>
+        </div>
+      </section>
 
-  <section class="lanes" id="lanes" aria-label="Launch lanes"></section>
+      <section class="lanes" id="lanes" aria-label="Launch lanes"></section>
 
-  <div class="lane-foot">
-    <div class="legend-geo" aria-label="Overlay key">
-      <span><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" style="stroke:var(--overlay)" stroke-width="2.4" stroke-linecap="round"/></svg>Upper and lower bars</span>
-      <span><svg viewBox="0 0 22 10" aria-hidden="true"><circle cx="11" cy="5" r="4" style="fill:var(--surface);stroke:var(--overlay)" stroke-width="1.6"/></svg>Instant center (IC)</span>
-      <span><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" style="stroke:var(--s4)" stroke-width="2"/></svg>Anti-squat line, tire patch through IC (lane color)</span>
-      <span><svg viewBox="0 0 22 10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" style="stroke:var(--overlay-2)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>100% line, tire patch through CG height at the front axle</span>
-      <span><svg viewBox="0 0 22 10" aria-hidden="true"><rect x="7" y="1" width="8" height="8" style="fill:var(--ink-2)" opacity="0.6"/></svg>Tire load into the track</span>
-    </div>
-    <span id="exag-note">Vertical motion drawn ×2. Readouts are true inches.</span>
-  </div>
-
-  <section class="card" aria-labelledby="traces-h">
-    <div class="card-head">
-      <div style="display:grid;gap:4px">
-        <h2 id="traces-h">Traces</h2>
-        <p id="metric-desc">Rear tire load over the first seconds. Click or drag on the chart to move the playhead.</p>
+      <div class="lane-foot">
+        <div class="legend-geo legend-key" aria-label="Overlay key"></div>
+        <span class="exag-note">Vertical motion drawn ×2. Readouts are true inches.</span>
       </div>
-      <div class="metric-tabs" id="metric-tabs" role="group" aria-label="Choose a trace"></div>
-    </div>
-    <div class="legend" id="chart-legend"></div>
-    <div class="chart-wrap" id="chart-wrap">
-      <svg id="chart" role="img" aria-label="Line chart of the selected trace for the four anti-squat settings"></svg>
-      <div class="tooltip" id="tooltip" hidden></div>
-    </div>
-  </section>
+    </section>
 
-  <section class="card" aria-labelledby="slip-h">
-    <div class="card-head">
-      <div style="display:grid;gap:4px">
-        <h2 id="slip-h">Launch slip</h2>
-        <p>Model results for each setting. 60-ft times are from a dead stop with no rollout, so they read slower than a real timeslip; compare them with each other, not with the board.</p>
+    <section class="view view-traces card" aria-labelledby="traces-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="traces-h">Traces</h2>
+          <p id="metric-desc">Rear tire load over the run.</p>
+        </div>
+        <div class="metric-tabs" id="metric-tabs" role="group" aria-label="Choose a trace"></div>
       </div>
-    </div>
-    <div class="slip-grid">
-      <div class="table-wrap"><table class="slip" id="slip-table"></table></div>
-      <div class="reads" id="reads"></div>
-    </div>
-  </section>
-
-  <section class="card" aria-labelledby="setup-h">
-    <div class="card-head">
-      <div style="display:grid;gap:4px">
-        <h2 id="setup-h">Setup sheet</h2>
-        <p>Starts from Fox-body numbers on drag radials and a prepped track. Put in your own car; the four lanes re-run as you type.</p>
+      <div class="legend" id="chart-legend"></div>
+      <div class="chart-wrap" id="chart-wrap">
+        <svg id="chart" role="img" aria-label="Line chart of the selected trace for the four anti-squat settings"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
       </div>
-    </div>
-    <form id="setup" class="setup-grid" autocomplete="off">
-      <fieldset>
-        <legend class="label">Car</legend>
-        <div class="field"><label for="preset">Body</label>
-          <select id="preset">
-            <option value="fox">Fox body (1979–93)</option>
-            <option value="sn95">SN95 / New Edge (1994–04)</option>
-            <option value="s197">S197 (2005–14)</option>
-            <option value="s550">S550 (2015–23), as solid axle</option>
-          </select></div>
-        <div class="field"><label for="weight">Race weight, with driver <output>lb</output></label><input type="number" id="weight" min="2400" max="5000" step="10"></div>
-        <div class="field"><label for="wb">Wheelbase <output>in</output></label><input type="number" id="wb" min="90" max="120" step="0.1"></div>
-        <div class="field"><label for="cg">CG height <output>in</output></label><input type="number" id="cg" min="14" max="28" step="0.1"></div>
-        <div class="field"><label for="frontPct">Weight on the front <output>%</output></label><input type="number" id="frontPct" min="40" max="65" step="0.5"></div>
-      </fieldset>
-      <fieldset>
-        <legend class="label">Launch</legend>
-        <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
-        <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" id="rwhp" min="200" max="2000" step="10"></div>
-        <div class="field"><label for="track">Track</label>
-          <select id="track">
-            <option value="2.2">Sticky prep, drag radials</option>
-            <option value="1.9">Good prep</option>
-            <option value="1.6">Marginal prep</option>
-            <option value="1.2">Street, no prep</option>
-          </select></div>
-        <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" id="rearTireDia" min="24" max="34" step="0.5"></div>
-      </fieldset>
-      <fieldset>
-        <legend class="label">Suspension</legend>
-        <div class="field"><label for="rearShock">Rear shock rebound</label>
-          <select id="rearShock">
-            <option value="0.15">Loose</option>
-            <option value="0.35">Medium</option>
-            <option value="0.6">Firm</option>
-          </select></div>
-        <div class="field"><label for="frontShock">Front shocks</label>
-          <select id="frontShock">
-            <option value="loose">90/10, easy extension</option>
-            <option value="medium">Street, even valving</option>
-          </select></div>
-        <div class="field"><label for="frontExt">Front travel to top-out <output>in</output></label><input type="number" id="frontExt" min="1" max="8" step="0.25"></div>
-        <div class="field"><label for="rearRate">Rear spring rate, both sides <output>lb/in</output></label><input type="number" id="rearRate" min="100" max="900" step="10"></div>
-        <div class="field"><label for="icLen">IC length ahead of the axle <output>in</output></label><input type="number" id="icLen" min="25" max="120" step="1"></div>
-      </fieldset>
-      <fieldset>
-        <legend class="label">Anti-squat settings</legend>
-        <div class="as-inputs" id="as-inputs"></div>
-        <p class="chart-note">The bar angles in each lane are solved from the IC length and these percentages, then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
-      </fieldset>
-    </form>
-    <div class="setup-foot">
-      <span id="sim-status">Model ready.</span>
-      <button class="btn" type="button" id="reset">Reset to Fox defaults</button>
-    </div>
-  </section>
+      <p class="note">Tap or drag on the chart to move the playhead. The lanes follow.</p>
+    </section>
 
-  <section class="notes" aria-label="Notes">
-    <div class="card">
-      <h2>Reading the lanes</h2>
-      <ul>
-        <li><strong>IC below the 100% line:</strong> under 100% anti-squat. Part of the weight transfer goes through the springs, so the rear squats and the tire load builds as the body settles.</li>
-        <li><strong>IC on the line:</strong> 100%. The bars carry the whole transfer. The rear neither squats nor rises.</li>
-        <li><strong>IC above the line:</strong> over 100%. The bars push the body up off the axle (separation) and drive the tire into the track right away. That is the hit.</li>
-        <li><strong>Front tires leave the ground</strong> when the front shocks top out and the front still has upward speed. More hook means more g, and more g means more lift.</li>
-        <li><strong>Live anti-squat</strong> is not fixed. As the rear separates, the bars swing and the IC climbs, so a 160% car reads higher mid-launch. A squatting car loses anti-squat as it goes down.</li>
-      </ul>
-    </div>
-    <div class="card">
-      <h2>What the model includes</h2>
-      <ul>
-        <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
-        <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
-        <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds.</li>
-        <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
-        <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
-      </ul>
-    </div>
-  </section>
+    <section class="view view-results card" aria-labelledby="slip-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="slip-h">Launch slip</h2>
+          <p>Model results for each setting. 60-ft times are from a dead stop with no rollout, so they read slower than a real timeslip. Compare them with each other, not with the board.</p>
+        </div>
+      </div>
+      <div class="slip-grid">
+        <div class="table-wrap"><table class="slip" id="slip-table"></table></div>
+        <div class="reads" id="reads"></div>
+      </div>
+    </section>
+
+    <section class="view view-setup card" aria-labelledby="setup-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="setup-h">Setup sheet</h2>
+          <p>Starts from Fox-body numbers on drag radials and a prepped track. Put in your own car and the four lanes re-run as you type. Your setup is saved on this device.</p>
+        </div>
+      </div>
+      <form id="setup" class="setup-grid" autocomplete="off">
+        <fieldset>
+          <legend class="label">Car</legend>
+          <div class="field"><label for="preset">Body</label>
+            <select id="preset">
+              <option value="fox">Fox body (1979–93)</option>
+              <option value="sn95">SN95 / New Edge (1994–04)</option>
+              <option value="s197">S197 (2005–14)</option>
+              <option value="s550">S550 (2015–23), as solid axle</option>
+            </select></div>
+          <div class="field"><label for="weight">Race weight, with driver <output>lb</output></label><input type="number" inputmode="decimal" id="weight" min="2400" max="5000" step="10"></div>
+          <div class="field"><label for="wb">Wheelbase <output>in</output></label><input type="number" inputmode="decimal" id="wb" min="90" max="120" step="0.1"></div>
+          <div class="field"><label for="cg">CG height <output>in</output></label><input type="number" inputmode="decimal" id="cg" min="14" max="28" step="0.1"></div>
+          <div class="field"><label for="frontPct">Weight on the front <output>%</output></label><input type="number" inputmode="decimal" id="frontPct" min="40" max="65" step="0.5"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Launch</legend>
+          <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
+          <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
+          <div class="field"><label for="track">Track</label>
+            <select id="track">
+              <option value="2.2">Sticky prep, drag radials</option>
+              <option value="1.9">Good prep</option>
+              <option value="1.6">Marginal prep</option>
+              <option value="1.2">Street, no prep</option>
+            </select></div>
+          <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" inputmode="decimal" id="rearTireDia" min="24" max="34" step="0.5"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Suspension</legend>
+          <div class="field"><label for="rearShock">Rear shock rebound</label>
+            <select id="rearShock">
+              <option value="0.15">Loose</option>
+              <option value="0.35">Medium</option>
+              <option value="0.6">Firm</option>
+            </select></div>
+          <div class="field"><label for="frontShock">Front shocks</label>
+            <select id="frontShock">
+              <option value="loose">90/10, easy extension</option>
+              <option value="medium">Street, even valving</option>
+            </select></div>
+          <div class="field"><label for="frontExt">Front travel to top-out <output>in</output></label><input type="number" inputmode="decimal" id="frontExt" min="1" max="8" step="0.25"></div>
+          <div class="field"><label for="rearRate">Rear spring rate, both sides <output>lb/in</output></label><input type="number" inputmode="numeric" id="rearRate" min="100" max="900" step="10"></div>
+          <div class="field"><label for="icLen">IC length ahead of the axle <output>in</output></label><input type="number" inputmode="numeric" id="icLen" min="25" max="120" step="1"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Anti-squat settings</legend>
+          <div class="as-inputs" id="as-inputs"></div>
+          <p class="note">The bar angles in each lane are solved from the IC length and these percentages. They then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
+        </fieldset>
+      </form>
+      <div class="setup-foot">
+        <span id="sim-status" role="status">Model ready.</span>
+        <button class="btn" type="button" id="reset">Reset to Fox defaults</button>
+      </div>
+    </section>
+
+    <section class="view view-guide" aria-label="Guide">
+      <div class="guide-grid">
+        <div class="card wide">
+          <h2>Anti-squat in one picture</h2>
+          <div class="diagram" id="diagram"></div>
+          <div class="legend diagram-legend" id="diagram-legend"></div>
+          <div class="legend-geo legend-key" aria-label="Lane overlay key"></div>
+        </div>
+        <div class="card">
+          <h2>Reading the lanes</h2>
+          <ul>
+            <li><strong>IC below the 100% line:</strong> under 100% anti-squat. Part of the weight transfer goes through the springs, so the rear squats and the tire load builds as the body settles.</li>
+            <li><strong>IC on the line:</strong> 100%. The bars carry the whole transfer. The rear neither squats nor rises.</li>
+            <li><strong>IC above the line:</strong> over 100%. The bars push the body up off the axle (separation) and drive the tire into the track right away. That is the hit.</li>
+            <li><strong>Front tires leave the ground</strong> when the front shocks top out and the front still has upward speed. More hook means more g, and more g means more lift.</li>
+            <li><strong>Live anti-squat</strong> is not fixed. As the rear separates, the bars swing and the IC climbs, so a 160% car reads higher mid-launch. A squatting car loses anti-squat as it goes down.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>What the model includes</h2>
+          <ul>
+            <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
+            <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+            <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds.</li>
+            <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
+            <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
+            <li>Fonts: Barlow Condensed and IBM Plex, SIL Open Font License 1.1.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <button type="button" data-view="launch" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="8" height="19" rx="2.5"/><circle cx="12" cy="7.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="16.5" r="1.4"/></svg>Launch</button>
+    <button type="button" data-view="traces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5l5-6 4 3.5 5.5-8L21 9"/><path d="M3 20.5h18"/></svg>Traces</button>
+    <button type="button" data-view="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11.5h6M9 15.5h3.5"/></svg>Results</button>
+    <button type="button" data-view="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M18 6h2M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15.5" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></svg>Setup</button>
+    <button type="button" data-view="guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.6v.01" stroke-width="2.6"/></svg>Guide</button>
+  </nav>
 </div>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="icon-art">
+      <rect width="108" height="108" rx="24" fill="#14191e"/>
+      <rect x="0" y="74" width="108" height="34" fill="#232a31"/>
+      <path d="M12 74h84" stroke="#3a434c" stroke-width="2"/>
+      <g transform="rotate(-9 30 70)">
+        <path d="M14 62l2-8 10-3 13-9h21l12 6 15 3 4 6v5H14z" fill="#c9d2da"/>
+        <path d="M41 45h18l9 7H33z" fill="#3a4754"/>
+        <circle cx="30" cy="66" r="9" fill="#0b0d0f"/><circle cx="30" cy="66" r="4" fill="#8e99a4"/>
+        <circle cx="80" cy="64" r="7.5" fill="#0b0d0f"/><circle cx="80" cy="64" r="3.4" fill="#8e99a4"/>
+      </g>
+      <path d="M31 75L92 46" stroke="#f2a600" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="70" cy="56" r="4.6" fill="#ffffff" stroke="#14191e" stroke-width="2"/>
+    </g>
+  </defs>
+</svg>
 <script>
-// Pitch-plane launch model: sprung body (heave + pitch), front wheels, solid rear axle
+// Anti-Squat Lab physics. Pitch-plane launch model: sprung body (heave + pitch), front wheels, solid rear axle
 // on a 4-link (side view: upper + lower bar), tire vertical springs, tire slip curve,
 // rear wheel spin. Internal units SI; inputs/outputs imperial.
-const SIM = (() => {
+function simFactory() {
   const G = 9.80665, IN = 0.0254, LBF = 4.448222, LBM = 0.45359237, FT = 0.3048;
   const LBF_IN = LBF / IN; // lbf/in -> N/m
 
@@ -609,40 +760,11 @@ const SIM = (() => {
     return { m, rec, t60, t30 };
   }
 
-  function summarize(res) {
-    const r = res.rec, m = res.m;
-    const WrLb = m.Wr / LBF;
-    let peakNr = 0, peakNrT = 0, maxSqu = 0, maxRise = 0, maxLift = 0, maxLiftT = 0, peakG = 0, peakGT = 0;
-    let frontUp = 0;
-    for (const s of r) {
-      if (s.Nr > peakNr) { peakNr = s.Nr; peakNrT = s.t; }
-      if (s.sr < maxSqu) maxSqu = s.sr;
-      if (s.sr > maxRise) maxRise = s.sr;
-      if (s.frontLift > maxLift) { maxLift = s.frontLift; maxLiftT = s.t; }
-      if (s.ax > peakG) { peakG = s.ax; peakGT = s.t; }
-      if (s.frontLift > 0.05) frontUp += 0.002;
-    }
-    // spin: time in first 1.0 s with slip above 20%
-    let spinT = 0, hookT = null;
-    for (const s of r) {
-      if (s.t > 1.0) break;
-      if (s.slip > 0.2) spinT += 0.002;
-    }
-    for (const s of r) { if (s.t > 0.05 && s.slip < 0.2) { hookT = s.t; break; } }
-    // load dip after the peak: min within 0.35 s after peak vs peak
-    let dip = Infinity;
-    for (const s of r) if (s.t > peakNrT && s.t < peakNrT + 0.35) dip = Math.min(dip, s.Nr);
-    const dipPct = (peakNr - dip) / peakNr * 100;
-    const nr10 = r.find(s => s.t >= 0.10);
-    return {
-      t60: res.t60, t30: res.t30, peakNr, peakNrT, staticNr: WrLb, maxSqu, maxRise, maxLift, maxLiftT,
-      peakG, peakGT, spinT, hookT, dipPct, frontUp, nr10: nr10 ? nr10.Nr : 0,
-    };
-  }
-
-  return { run, summarize, build, bodyPt, geometry, IN, FT };
-})();
+  return { run, build, bodyPt, geometry, IN, FT };
+}
+const SIM = simFactory();
 if (typeof module !== 'undefined') module.exports = SIM;
+
 
 // ---------------------------------------------------------------- app
 (() => {
@@ -650,6 +772,15 @@ if (typeof module !== 'undefined') module.exports = SIM;
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const IN = 0.0254, LBF = 4.448222, REC_DT = 0.002;
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const phoneMQ = window.matchMedia('(max-width: 760px)');
+  const IS_APP = !!window.ASL_APP;
+  const STORE_KEY = 'asl.v1';
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (_) { return null; } },
+    set(v) { try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); } catch (_) { /* storage unavailable */ } },
+  };
+  const PRESET_SHORT = { fox: 'Fox', sn95: 'SN95', s197: 'S197', s550: 'S550' };
+  const TRACK_SHORT = { '2.2': 'Sticky', '1.9': 'Good prep', '1.6': 'Marginal', '1.2': 'Street' };
 
   const PRESETS = {
     fox:  { weight: 3250, wb: 100.5, cg: 20.5, frontPct: 56 },
@@ -672,7 +803,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
   const S = {
     form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
     lanes: [], t: 0.42, tMax: 1.9, playing: false, speed: 0.25, exag: 2, geo: true, metric: 'Nr',
-    timers: [], dirty: true,
+    timers: [], dirty: true, view: 'launch', simBusy: false,
   };
   let C = {};
   let dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
@@ -690,7 +821,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
     const g = n => cs.getPropertyValue(n).trim();
     C = {
       sky: g('--sky'), pad: g('--pad'), padEdge: g('--pad-edge'), padMark: g('--pad-mark'), padInk: g('--pad-ink'),
-      rubber: g('--rubber'), paint: g('--paint'), paintHi: g('--paint-hi'), glass: g('--glass'), trim: g('--trim'),
+      rubber: g('--rubber'), shadow: g('--shadow'), paint: g('--paint'), paintHi: g('--paint-hi'), glass: g('--glass'), trim: g('--trim'),
       tire: g('--tire'), tireWall: g('--tire-wall'), rim: g('--rim'), rimDark: g('--rim-dark'), headlight: g('--headlight'),
       taillight: g('--taillight'), smoke: g('--smoke'), overlay: g('--overlay'), overlay2: g('--overlay-2'), halo: g('--halo'),
       surface: g('--surface'), ink: g('--ink'), ink2: g('--ink-2'), ink3: g('--ink-3'), line: g('--line'),
@@ -838,24 +969,73 @@ if (typeof module !== 'undefined') module.exports = SIM;
     }
     return segs;
   }
-  function simulate() {
-    const t0 = performance.now();
-    const p = toParams(S.form);
+  // Physics runs in a background worker when the browser allows one, so typing in the
+  // setup sheet never freezes the lanes. Falls back to the main thread.
+  let worker = null, workerBroken = false, simSeq = 0;
+  const pending = new Map();
+  const SIM_OPTS = { tEnd: 2.8, stopFt: 90 };
+  function runLocal(p, asList) { return asList.map(as => { const r = SIM.run(p, as, SIM_OPTS); return { rec: r.rec, t60: r.t60, m: r.m }; }); }
+  function makeWorker() {
+    try {
+      if (typeof Worker === 'undefined' || typeof simFactory !== 'function') return null;
+      const src = `const SIM=(${simFactory.toString()})();\nonmessage=function(e){var d=e.data;try{postMessage({id:d.id,out:d.asList.map(function(as){var r=SIM.run(d.p,as,${JSON.stringify(SIM_OPTS)});return {rec:r.rec,t60:r.t60,m:r.m};})});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      w.addEventListener('message', e => {
+        const job = pending.get(e.data.id); if (!job) return;
+        pending.delete(e.data.id);
+        job.resolve(e.data.error ? runLocal(job.p, job.asList) : e.data.out);
+      });
+      w.addEventListener('error', ev => {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        workerBroken = true;
+        for (const [id, job] of pending) { pending.delete(id); job.resolve(runLocal(job.p, job.asList)); }
+      });
+      return w;
+    } catch (_) { return null; }
+  }
+  function runSims(p, asList) {
+    const id = ++simSeq;
+    if (!worker || workerBroken) return Promise.resolve({ id, out: runLocal(p, asList) });
+    return new Promise(resolve => {
+      pending.set(id, { p, asList, resolve: out => resolve({ id, out }) });
+      worker.postMessage({ id, p, asList });
+    });
+  }
+  function applyResults(out, ms) {
     S.lanes.forEach((l, i) => {
+      const res = out[i];
       l.as = S.form.as[i];
-      const res = SIM.run(p, l.as, { tEnd: 2.8, stopFt: 90 });
       l.rec = res.rec; l.g = geomInches(res.m); l.sum = summarize(res, l.g);
       l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
+      l.el.asText.textContent = `${Math.round(l.as)}%`;
+      l.last = {};
     });
     const t60s = S.lanes.map(l => l.sum.t60).filter(Boolean);
     const lastT = Math.min(...S.lanes.map(l => l.rec[l.rec.length - 1].t));
     S.tMax = Math.round(Math.min(lastT, (t60s.length ? Math.max(...t60s) : 2.5) + 0.15) / REC_DT) * REC_DT;
     S.t = clamp(S.t, 0, S.tMax);
-    const sc = $('#scrubber'); sc.max = S.tMax.toFixed(3);
-    const ms = Math.round(performance.now() - t0);
+    $('#scrubber').max = S.tMax.toFixed(3);
     $('#sim-status').textContent = `Ran four launches in ${ms} ms.`;
-    S.lanes.forEach((l, i) => { l.el.asText.textContent = `${Math.round(l.as)}%`; });
+    const asl = S.form.as.map(v => `${Math.round(v)}%`);
+    $('#dek-as').textContent = `${asl.slice(0, 3).join(', ')} and ${asl[3]}`;
+    updateChip();
     renderSlip(); renderChart(); S.dirty = true;
+  }
+  function simulate(sync) {
+    const t0 = performance.now();
+    const p = toParams(S.form), asList = [...S.form.as];
+    if (sync) { applyResults(runLocal(p, asList), Math.round(performance.now() - t0)); return; }
+    $('#sim-status').textContent = 'Running the four launches…';
+    runSims(p, asList).then(({ id, out }) => {
+      if (id !== simSeq) return; // a newer edit superseded this run
+      applyResults(out, Math.round(performance.now() - t0));
+    });
+  }
+  function updateChip() {
+    const f = S.form;
+    const chip = `${PRESET_SHORT[f.preset] || 'Custom'} · ${(+f.launchG).toFixed(2)} g · ${TRACK_SHORT[f.track] || ''}`;
+    $('#setup-chip').textContent = chip;
+    $('#setup-chip').setAttribute('aria-label', `Setup: ${chip}. Open setup sheet`);
   }
 
   const KEYS = ['x', 'v', 'ax', 'z', 'th', 'zf', 'zr', 'sf', 'sr', 'Nf', 'Nr', 'slip', 'wAng', 'frontLift', 'as', 'dr', 'df'];
@@ -870,7 +1050,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
 
   // ------------------------------------------------------------ lanes DOM
   const READOUTS = [
-    ['rear', 'Rear height'], ['front', 'Front tires'], ['load', 'Rear tire load'], ['slip', 'Slip'], ['accel', 'Accel'], ['t60', '60 ft'],
+    ['rear', 'Rear height'], ['front', 'Front tires'], ['load', 'Rear tire'], ['accel', 'Accel'], ['slip', 'Slip', 1], ['t60', '60 ft', 1],
   ];
   function buildLanes() {
     const box = $('#lanes'); box.textContent = '';
@@ -888,8 +1068,8 @@ if (typeof module !== 'undefined') module.exports = SIM;
       const trac = mk(), body = mk();
       const ro = document.createElement('div'); ro.className = 'readouts';
       const vals = {};
-      for (const [k, lab] of READOUTS) {
-        const d = document.createElement('div'); d.className = 'ro';
+      for (const [k, lab, extra] of READOUTS) {
+        const d = document.createElement('div'); d.className = extra ? 'ro ro-x' : 'ro';
         const a = document.createElement('span'); a.textContent = lab;
         const b = document.createElement('span'); b.textContent = '–';
         d.append(a, b); ro.append(d); vals[k] = b;
@@ -904,7 +1084,9 @@ if (typeof module !== 'undefined') module.exports = SIM;
   function sizeLanes() {
     dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
     for (const l of S.lanes) {
-      const W = Math.max(240, l.el.canvas.clientWidth || l.el.art.clientWidth);
+      const cw = l.el.canvas.clientWidth || l.el.art.clientWidth;
+      if (!cw) continue; // lanes hidden behind another tab
+      const W = Math.max(240, cw);
       const viewIn = clamp(W / 2.55, 240, 440);
       const ppi = W / viewIn;
       const H = Math.round(72 * ppi);
@@ -928,7 +1110,12 @@ if (typeof module !== 'undefined') module.exports = SIM;
     setText(l, 'slip', `${Math.round(Math.max(0, s.slip) * 100)}%`);
     setText(l, 'accel', `${Math.max(0, s.ax).toFixed(2)} g`);
     setText(l, 't60', l.sum.t60 && S.t >= l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : '–');
+    const best = Math.min(...S.lanes.map(x => x.sum.t60 || Infinity));
     if (S.t < 0.001) setPill(l, 'trac', 'Staged', 'neutral');
+    else if (l.sum.t60 && S.t >= l.sum.t60) {
+      const q = l.sum.t60 - best < 0.0015;
+      setPill(l, 'trac', `${q ? 'Quickest · ' : '60 ft · '}${l.sum.t60.toFixed(3)} s`, q ? 'good' : 'neutral');
+    }
     else if (s.slip > 0.2) setPill(l, 'trac', 'Spinning', 'critical');
     else setPill(l, 'trac', 'Hooked', 'good');
     let b = 'Level';
@@ -1026,6 +1213,13 @@ if (typeof module !== 'undefined') module.exports = SIM;
       ctx.translate(sx(carX), groundY); ctx.scale(ppi, -ppi);
       ctx.translate(g.xs, g.hs + zD); ctx.rotate(thD); ctx.translate(-g.xs, -g.hs);
     };
+    // shadows: one soft pool under the car, and one under each front tire once it leaves the track
+    const shadow = (Xw, halfW, a) => {
+      ctx.fillStyle = `rgba(${C.shadow}, ${a.toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(sx(Xw), groundY + 0.5, halfW * ppi, Math.max(1.5, 1.6 * ppi), 0, 0, Math.PI * 2); ctx.fill();
+    };
+    shadow(carX + g.L * 0.5, g.L * 0.5 + 30, 0.16);
+    if (s.frontLift > 0.02) { const lift = k * s.frontLift; shadow(carX + g.L, g.Rf * (0.95 - Math.min(0.5, lift / 30)), 0.3 * Math.max(0.15, 1 - lift / 14)); }
     // wheel wells
     ctx.save(); bodyTransform(); ctx.fillStyle = C.trim; ctx.fill(g.body.wells); ctx.restore();
     // wheels
@@ -1163,7 +1357,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
     for (const M of METRICS) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = M.name; b.dataset.k = M.key;
       b.setAttribute('aria-pressed', String(M.key === S.metric));
-      b.addEventListener('click', () => { S.metric = M.key; $$('#metric-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === S.metric))); renderChart(); });
+      b.addEventListener('click', () => { S.metric = M.key; save(); $$('#metric-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === S.metric))); renderChart(); });
       box.append(b);
     }
     const lg = $('#chart-legend'); lg.textContent = '';
@@ -1179,6 +1373,8 @@ if (typeof module !== 'undefined') module.exports = SIM;
     $('#metric-desc').textContent = M.desc;
     $$('#chart-legend span[data-lane]').forEach(el => { el.textContent = `${Math.round(S.lanes[+el.dataset.lane].as)}% anti-squat`; });
     const wrap = $('#chart-wrap'), svg = $('#chart');
+    if (!wrap.clientWidth) { chart.stale = true; return; }
+    chart.stale = false;
     const W = Math.max(280, wrap.clientWidth), H = W < 520 ? 220 : 270;
     const m = chart.m; m.l = W < 520 ? 46 : 54;
     chart.W = W; chart.H = H;
@@ -1338,10 +1534,13 @@ if (typeof module !== 'undefined') module.exports = SIM;
   }
 
   // ------------------------------------------------------------ playback
+  function lanesVisible() { return $('#lanes').offsetParent !== null; }
   function drawAll() {
     const samples = S.lanes.map(l => sampleAt(l.rec, S.t));
-    const camX = samples.reduce((a, s) => a + s.x * 12, 0) / samples.length;
-    S.lanes.forEach((l, i) => { drawLane(l, samples[i], camX); updateHead(l, samples[i]); });
+    if (lanesVisible()) {
+      const camX = samples.reduce((a, s) => a + s.x * 12, 0) / samples.length;
+      S.lanes.forEach((l, i) => { drawLane(l, samples[i], camX); updateHead(l, samples[i]); });
+    }
     $('#scrubber').value = S.t.toFixed(3);
     $('#clock').textContent = `${S.t.toFixed(3)} s`;
     updatePlayhead();
@@ -1353,14 +1552,16 @@ if (typeof module !== 'undefined') module.exports = SIM;
     $('#playpause').setAttribute('aria-label', v ? 'Pause' : 'Play');
     $('#pp-icon').setAttribute('d', v ? 'M3 1.5h3v11H3zM8 1.5h3v11H8z' : 'M3 1.5v11l9-5.5z');
   }
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* no haptics */ } }
   function bulbs(which, on) { $$(`.bulb[data-b="${which}"]`).forEach(b => b.classList.toggle('on', on)); }
   function clearTree() { S.timers.forEach(clearTimeout); S.timers = []; ['s1', 's2', 'a', 'g'].forEach(b => bulbs(b, false)); }
   function launch() {
     clearTree(); setPlaying(false); S.t = 0; S.dirty = true;
+    if (S.view !== 'launch' && phoneMQ.matches) setView('launch');
     if (reduceMotion) { setPlaying(true); return; }
     bulbs('s1', true); bulbs('s2', true);
     S.timers.push(setTimeout(() => bulbs('a', true), 450));
-    S.timers.push(setTimeout(() => { bulbs('a', false); bulbs('g', true); setPlaying(true); }, 850));
+    S.timers.push(setTimeout(() => { bulbs('a', false); bulbs('g', true); buzz(30); setPlaying(true); }, 850));
     S.timers.push(setTimeout(() => clearTree(), 2600));
   }
   let lastNow = performance.now();
@@ -1375,20 +1576,113 @@ if (typeof module !== 'undefined') module.exports = SIM;
     requestAnimationFrame(frame);
   }
 
+  // ------------------------------------------------------------ views (phone tabs)
+  const VIEWS = ['launch', 'traces', 'results', 'setup', 'guide'];
+  function setView(v) {
+    if (!VIEWS.includes(v)) v = 'launch';
+    const changed = S.view !== v;
+    S.view = v;
+    $('#app').dataset.view = v;
+    $$('#tabbar button').forEach(b => { if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (phoneMQ.matches && changed) window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      if (v === 'launch') sizeLanes();
+      if (v === 'traces' || chart.stale) renderChart();
+      S.dirty = true;
+    });
+  }
+  // Android back button: step back to the Launch tab before leaving the app.
+  window.aslBack = () => {
+    if (phoneMQ.matches && S.view !== 'launch') { setView('launch'); return true; }
+    if ($('#controls').classList.contains('open')) { toggleOpts(false); return true; }
+    return false;
+  };
+  function toggleOpts(open) {
+    const c = $('#controls'); const o = open === undefined ? !c.classList.contains('open') : open;
+    c.classList.toggle('open', o); $('#opts-toggle').setAttribute('aria-expanded', String(o));
+  }
+
+  // ------------------------------------------------------------ static pieces
+  function buildLegendKeys() {
+    const items = [
+      ['<line x1="1" y1="5" x2="21" y2="5" stroke-width="2.4" stroke-linecap="round" style="stroke:var(--overlay)"/>', 'Upper and lower bars'],
+      ['<circle cx="11" cy="5" r="4" stroke-width="1.6" style="fill:var(--surface);stroke:var(--overlay)"/>', 'Instant center (IC)'],
+      ['<line x1="1" y1="5" x2="21" y2="5" stroke-width="2" style="stroke:var(--s4)"/>', 'Anti-squat line, tire patch through IC (lane color)'],
+      ['<line x1="1" y1="5" x2="21" y2="5" stroke-width="1.5" stroke-dasharray="4 3" style="stroke:var(--overlay-2)"/>', '100% line, tire patch through CG height at the front axle'],
+      ['<rect x="7" y="1" width="8" height="8" opacity="0.6" style="fill:var(--ink-2)"/>', 'Tire load into the track'],
+    ];
+    for (const box of $$('.legend-key')) {
+      box.textContent = '';
+      for (const [svg, text] of items) {
+        const sp = document.createElement('span');
+        const sv = document.createElementNS(svgNS, 'svg'); sv.setAttribute('viewBox', '0 0 22 10'); sv.setAttribute('aria-hidden', 'true');
+        sv.innerHTML = svg; // static markup defined above, no user data
+        sp.append(sv, document.createTextNode(text)); box.append(sp);
+      }
+    }
+  }
+  function buildDiagram() {
+    const box = $('#diagram'); box.textContent = '';
+    const svg = mkS('svg', { viewBox: '0 0 600 250', role: 'img', 'aria-label': 'Diagram: lines from the rear tire patch through the instant center. Below the 100% line the rear squats, on it the rear stays level, above it the rear separates.' });
+    const gy = 212, rx = 70, fx = 430, cgx = 250, cgy = 132;
+    const slope100 = (gy - cgy) / (fx - rx);
+    const yAt = (frac, x) => gy - frac * slope100 * (x - rx);
+    const add = (tag, a, st) => { const e = mkS(tag, a, st); svg.append(e); return e; };
+    const text = (x, y, str, cls, anchor) => { const t = add('text', { x, y, 'text-anchor': anchor || 'start' }); if (cls) t.setAttribute('class', cls); t.textContent = str; return t; };
+    add('rect', { x: 0, y: gy, width: 600, height: 38 }, { fill: 'var(--pad)' });
+    add('line', { x1: 0, x2: 600, y1: gy, y2: gy, 'stroke-width': 1 }, { stroke: 'var(--pad-edge)' });
+    add('path', { d: `M${rx - 50} ${gy - 40} L${rx - 30} ${gy - 70} L${cgx - 50} ${gy - 112} L${cgx + 60} ${gy - 112} L${fx + 10} ${gy - 78} L${fx + 66} ${gy - 66} L${fx + 72} ${gy - 34} L${rx - 50} ${gy - 34} Z`, 'stroke-width': 1.5 }, { fill: 'var(--surface-2)', stroke: 'var(--line)' });
+    for (const [x, r] of [[rx, 28], [fx, 25]]) {
+      add('circle', { cx: x, cy: gy - r, r }, { fill: 'var(--tire)' });
+      add('circle', { cx: x, cy: gy - r, r: r * 0.5 }, { fill: 'var(--rim)' });
+    }
+    add('line', { x1: fx, x2: fx, y1: gy, y2: cgy, 'stroke-width': 1, 'stroke-dasharray': '3 3' }, { stroke: 'var(--ink-3)' });
+    add('line', { x1: cgx, x2: fx, y1: cgy, y2: cgy, 'stroke-width': 1, 'stroke-dasharray': '3 3' }, { stroke: 'var(--ink-3)' });
+    text(fx + 12, cgy + 26, 'CG height');
+    const cg = add('g');
+    cg.append(mkS('circle', { cx: cgx, cy: cgy, r: 9, 'stroke-width': 1.5 }, { fill: 'var(--surface)', stroke: 'var(--overlay)' }));
+    cg.append(mkS('path', { d: `M${cgx} ${cgy}V${cgy - 9}A9 9 0 0 1 ${cgx + 9} ${cgy}ZM${cgx} ${cgy}V${cgy + 9}A9 9 0 0 1 ${cgx - 9} ${cgy}Z` }, { fill: 'var(--overlay)' }));
+    text(cgx - 15, cgy - 10, 'CG', 't-strong', 'end');
+    const icx = 250, endX = 590;
+    const cases = [[0.27, 'var(--s1)', '27%: IC below the line, the rear squats'], [1.0, null, '100%: IC on the line, the rear stays level'], [1.6, 'var(--s4)', '160%: IC above the line, the rear separates']];
+    const lg = $('#diagram-legend'); lg.textContent = '';
+    for (const [frac, col, lab] of cases) {
+      add('line', { x1: rx, y1: gy, x2: endX, y2: yAt(frac, endX), 'stroke-width': col ? 3 : 2, 'stroke-dasharray': col ? '' : '7 5' }, { stroke: col || 'var(--overlay-2)' });
+      add('circle', { cx: icx, cy: yAt(frac, icx), r: 6, 'stroke-width': 2 }, { fill: 'var(--surface)', stroke: 'var(--overlay)' });
+      const sp = document.createElement('span'); const k = document.createElement('i');
+      k.style.background = col || 'var(--overlay-2)'; if (!col) { k.style.background = 'none'; k.style.borderTop = '2px dashed var(--overlay-2)'; k.style.height = '0'; }
+      sp.append(k, document.createTextNode(lab)); lg.append(sp);
+    }
+    text(icx + 12, yAt(1.6, icx) + 16, 'IC');
+    text(rx, gy + 27, 'Rear tire patch', null, 'middle');
+    text(fx, gy + 27, 'Front axle', null, 'middle');
+    box.append(svg);
+  }
+
+  // ------------------------------------------------------------ persistence
+  let saveT = null;
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => store.set({ form: S.form, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric }), 300);
+  }
+
   // ------------------------------------------------------------ wiring
   function wire() {
     $('#launch').addEventListener('click', launch);
     $('#playpause').addEventListener('click', () => { clearTree(); setPlaying(!S.playing); });
     $('#scrubber').addEventListener('input', e => { clearTree(); setPlaying(false); S.t = clamp(+e.target.value, 0, S.tMax); S.dirty = true; });
     const seg = (id, key, after) => $$(`#${id} button`).forEach(b => b.addEventListener('click', () => {
-      S[key] = +b.dataset.v; $$(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x === b))); S.dirty = true; after && after();
+      S[key] = +b.dataset.v; $$(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x === b))); S.dirty = true; save(); after && after();
     }));
     seg('speed', 'speed'); seg('exag', 'exag', updateExagNote);
-    $('#geo').addEventListener('change', e => { S.geo = e.target.checked; S.dirty = true; });
+    $('#geo').addEventListener('change', e => { S.geo = e.target.checked; S.dirty = true; save(); });
+    $('#opts-toggle').addEventListener('click', () => toggleOpts());
+    $$('#tabbar button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+    $('#setup-chip').addEventListener('click', () => setView('setup'));
     let deb = null;
     const onForm = () => {
       $('#launchG-out').textContent = `${(+$('#launchG').value).toFixed(2)} g`;
-      clearTimeout(deb); deb = setTimeout(() => { S.form = readForm(); simulate(); }, 160);
+      clearTimeout(deb); deb = setTimeout(() => { S.form = readForm(); updateChip(); save(); simulate(); }, 180);
     };
     $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });
     $('#setup').addEventListener('submit', e => e.preventDefault());
@@ -1397,7 +1691,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
       for (const k in pr) $('#' + k).value = pr[k];
       onForm();
     });
-    $('#reset').addEventListener('click', () => { S.form = JSON.parse(JSON.stringify(FORM_DEFAULTS)); writeForm(S.form); simulate(); });
+    $('#reset').addEventListener('click', () => { S.form = JSON.parse(JSON.stringify(FORM_DEFAULTS)); writeForm(S.form); updateChip(); save(); simulate(); });
     document.addEventListener('keydown', e => {
       if (e.code !== 'Space' || e.repeat) return;
       const tag = (e.target.tagName || '').toLowerCase();
@@ -1406,14 +1700,18 @@ if (typeof module !== 'undefined') module.exports = SIM;
     });
     const ro = new ResizeObserver(() => { sizeLanes(); renderChart(); });
     ro.observe($('#lanes')); ro.observe($('#chart-wrap'));
+    const onPhoneChange = () => setView(S.view);
+    phoneMQ.addEventListener ? phoneMQ.addEventListener('change', onPhoneChange) : phoneMQ.addListener(onPhoneChange);
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const retheme = () => { readColors(); S.dirty = true; };
     mq.addEventListener ? mq.addEventListener('change', retheme) : mq.addListener(retheme);
     new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { S.dirty = true; renderChart(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTree(); setPlaying(false); } });
   }
   function updateExagNote() {
-    $('#exag-note').textContent = S.exag === 1 ? 'Vertical motion drawn to true scale.' : `Vertical motion drawn ×${S.exag}. Readouts are true inches.`;
+    const t = S.exag === 1 ? 'Vertical motion drawn to true scale.' : `Vertical motion drawn ×${S.exag}. Readouts are true inches.`;
+    $$('.exag-note').forEach(el => { el.textContent = t; });
   }
   function syncControls() {
     $$('#speed button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === S.speed)));
@@ -1422,21 +1720,26 @@ if (typeof module !== 'undefined') module.exports = SIM;
   }
 
   function start(data) {
-    data = data || {};
-    if (data.form && Array.isArray(data.form.as)) S.form = { ...S.form, ...data.form };
-    for (const k of ['speed', 'exag', 'geo', 'metric']) if (data[k] !== undefined) S[k] = data[k];
-    readColors(); buildAsInputs(); buildLanes(); buildMetricTabs(); writeForm(S.form); syncControls(); wire();
+    const saved = (data && Object.keys(data).length) ? data : (store.get() || {});
+    if (saved.form && Array.isArray(saved.form.as) && saved.form.as.length === 4) S.form = { ...S.form, ...saved.form };
+    for (const k of ['speed', 'exag', 'geo', 'metric']) if (saved[k] !== undefined) S[k] = saved[k];
+    if (!METRICS.some(m => m.key === S.metric)) S.metric = 'Nr';
+    readColors(); buildAsInputs(); buildLanes(); buildMetricTabs(); buildLegendKeys(); buildDiagram();
+    writeForm(S.form); syncControls(); wire();
+    setView(data && data.view ? data.view : 'launch');
     sizeLanes();
-    simulate();
-    if (typeof data.t === 'number') S.t = clamp(data.t, 0, S.tMax);
+    simulate(true);
+    worker = makeWorker();
+    if (data && typeof data.t === 'number') S.t = clamp(data.t, 0, S.tMax);
     else {
       const l4 = S.lanes[3].sum;
       S.t = l4.maxLift > 0.1 ? clamp(Math.round(l4.maxLiftT / REC_DT) * REC_DT, 0.3, 0.6) : 0.42;
     }
     S.dirty = true;
     requestAnimationFrame(frame);
-    window.claude?.hot?.snapshot?.(() => ({ form: S.form, t: S.t, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric }));
+    window.claude?.hot?.snapshot?.(() => ({ form: S.form, t: S.t, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric, view: S.view }));
   }
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();
+
 </script>

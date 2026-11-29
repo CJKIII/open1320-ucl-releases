@@ -1,0 +1,166 @@
+// Anti-Squat Lab physics. Pitch-plane launch model: sprung body (heave + pitch), front wheels, solid rear axle
+// on a 4-link (side view: upper + lower bar), tire vertical springs, tire slip curve,
+// rear wheel spin. Internal units SI; inputs/outputs imperial.
+function simFactory() {
+  const G = 9.80665, IN = 0.0254, LBF = 4.448222, LBM = 0.45359237, FT = 0.3048;
+  const LBF_IN = LBF / IN; // lbf/in -> N/m
+
+  function build(p, asPct) {
+    const M = p.weight * LBM, W = M * G;
+    const L = p.wb * IN, h0 = p.cg * IN;
+    const fw = p.frontPct / 100;
+    const Wf = W * fw, Wr = W * (1 - fw);
+    const muf = p.unsprungF * LBM, mur = p.unsprungR * LBM, ms = M - muf - mur;
+    const Rr = p.rearTireDia / 2 * IN, Rf = p.frontTireDia / 2 * IN;
+    const ktr = p.rearTireK * LBF_IN, ktf = p.frontTireK * LBF_IN;
+    const dr0 = Wr / ktr, df0 = Wf / ktf;
+    const yr0 = Rr - dr0, yf0 = Rf - df0;
+    const Fsf0 = Wf - muf * G, Fsr0 = Wr - mur * G;
+    const xs = Fsf0 * L / (Fsf0 + Fsr0);
+    const hs = (W * h0 - muf * G * yf0 - mur * G * yr0) / (ms * G);
+    const as_ = L - xs, bs = xs;
+    const I = ms * p.di * as_ * bs;
+    const kf = p.frontRate * LBF_IN, kr = p.rearRate * LBF_IN;
+    const mfs = Fsf0 / G, mrs = Fsr0 / G; // effective station masses
+    const ccf = 2 * Math.sqrt(kf * mfs), ccr = 2 * Math.sqrt(kr * mrs);
+    // links (static ground frame, origin = rear contact patch)
+    const tan0 = asPct / 100 * h0 / L;
+    const icx = p.icLen * IN, icy = tan0 * icx;
+    const la = { x: 0, y: yr0 - 4.5 * IN }, lbx = 20 * IN;
+    const lb = { x: lbx, y: la.y + (icy - la.y) * (lbx - la.x) / (icx - la.x) };
+    const ua = { x: 1.5 * IN, y: yr0 + 6.5 * IN }, ubx = 12 * IN;
+    const ub = { x: ubx, y: ua.y + (icy - ua.y) * (ubx - ua.x) / (icx - ua.x) };
+    return {
+      p, asPct, M, W, L, h0, Wf, Wr, muf, mur, ms, Rr, Rf, ktr, ktf, dr0, df0, yr0, yf0,
+      Fsf0, Fsr0, xs, hs, as_, bs, I, kf, kr,
+      cfExt: p.frontExtZeta * ccf, cfComp: p.frontCompZeta * ccf,
+      crExt: p.rearExtZeta * ccr, crComp: p.rearCompZeta * ccr,
+      ctr: 0.08 * 2 * Math.sqrt(ktr * mur), ctf: 0.08 * 2 * Math.sqrt(ktf * muf),
+      fExt: p.frontExt * IN, fComp: 2.0 * IN, rExt: p.rearExt * IN, rComp: p.rearComp * IN,
+      kStop: 25000 * LBF_IN, cStop: 120 * LBF / IN,
+      la, lb, ua, ub, icx, icy, tan0,
+      J: p.wheelInertia, F0: p.launchG * W, P: p.rwhp * 745.7,
+      coupleRatio: p.coupleRatio, coupleV: p.coupleMph * 0.44704,
+      sigma: (p.relax || 0.3), cTire: p.cTire == null ? 6000 : p.cTire, decay: p.decay || 0.25,
+      mup: p.mu, slideRatio: p.slideRatio, sp: p.peakSlip,
+    };
+  }
+
+  // body point transform (static ground coords -> current), returns [X, Y, Xrel, Yrel]
+  function bodyPt(m, px, py, z, th) {
+    const dx = px - m.xs, dy = py - m.hs, c = Math.cos(th), s = Math.sin(th);
+    const xr = dx * c - dy * s, yr = dx * s + dy * c;
+    return [m.xs + xr, m.hs + z + yr, xr, yr];
+  }
+
+  function muCurve(m, s, N) {
+    const a = Math.abs(s), sp = m.sp;
+    const load = 1 - 0.08 * (N / m.Wr - 1);
+    let mu;
+    if (a <= sp) mu = Math.sin(Math.PI / 2 * a / sp);
+    else mu = m.slideRatio + (1 - m.slideRatio) * Math.exp(-(a - sp) / m.decay);
+    return Math.sign(s) * mu * m.mup * Math.max(0.6, load);
+  }
+
+  function lineIntersect(p1, p2, p3, p4) {
+    const d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
+    if (Math.abs(d) < 1e-9) return null;
+    const a = p1.x * p2.y - p1.y * p2.x, b = p3.x * p4.y - p3.y * p4.x;
+    return { x: (a * (p3.x - p4.x) - (p1.x - p2.x) * b) / d, y: (a * (p3.y - p4.y) - (p1.y - p2.y) * b) / d };
+  }
+
+  function geometry(m, z, th, zr) {
+    const LA = { x: m.la.x, y: m.la.y + zr }, UA = { x: m.ua.x, y: m.ua.y + zr };
+    const lbp = bodyPt(m, m.lb.x, m.lb.y, z, th), ubp = bodyPt(m, m.ub.x, m.ub.y, z, th);
+    const LB = { x: lbp[0], y: lbp[1] }, UB = { x: ubp[0], y: ubp[1] };
+    let ic = lineIntersect(LA, LB, UA, UB);
+    let tanPhi;
+    if (!ic || ic.x < 0.05 || ic.x > 20) {
+      tanPhi = (LB.y - LA.y) / (LB.x - LA.x);
+      if (!ic || ic.x < 0.05 || ic.x > 20) ic = { x: 20, y: LA.y + tanPhi * (20 - LA.x) };
+      tanPhi = ic.y / ic.x;
+    } else tanPhi = ic.y / ic.x;
+    tanPhi = Math.max(-0.4, Math.min(1.2, tanPhi));
+    return { LA, LB, UA, UB, ic, tanPhi };
+  }
+
+  function run(p, asPct, opts = {}) {
+    const m = build(p, asPct);
+    const dt = 5e-5, tEnd = opts.tEnd || 2.6, recEvery = 0.002;
+    let kap = 0;
+    let t = 0, x = 0, v = 0, z = 0, zd = 0, th = 0, thd = 0, zf = 0, zfd = 0, zr = 0, zrd = 0, w = 0, wAng = 0;
+    let ax = 0;
+    const rec = [];
+    let nextRec = 0, t60 = null, t30 = null;
+    const vmin = 1.0;
+    while (t <= tEnd + 1e-9) {
+      // stations
+      const pf = bodyPt(m, m.L, m.yf0, z, th), pr = bodyPt(m, 0, m.yr0, z, th);
+      const sf = (pf[1] - m.yf0) - zf, sr = (pr[1] - m.yr0) - zr;
+      const sfd = zd + thd * pf[2] - zfd, srd = zd + thd * pr[2] - zrd;
+      // front suspension force (on body up, on wheel down)
+      let Ff = m.Fsf0 - m.kf * sf - (sfd > 0 ? m.cfExt : m.cfComp) * sfd;
+      if (sf > m.fExt) Ff -= m.kStop * (sf - m.fExt) + (sfd > 0 ? m.cStop * sfd : 0);
+      if (sf < -m.fComp) Ff += m.kStop * (-m.fComp - sf) - (sfd < 0 ? m.cStop * sfd : 0);
+      let Fr = m.Fsr0 - m.kr * sr - (srd > 0 ? m.crExt : m.crComp) * srd;
+      if (sr > m.rExt) Fr -= m.kStop * (sr - m.rExt) + (srd > 0 ? m.cStop * srd : 0);
+      if (sr < -m.rComp) Fr += m.kStop * (-m.rComp - sr) - (srd < 0 ? m.cStop * srd : 0);
+      // tires
+      const df = m.df0 - zf, dr = m.dr0 - zr;
+      const Nf = df > 0 ? Math.max(0, m.ktf * df - m.ctf * zfd) : 0;
+      const Nr = dr > 0 ? Math.max(0, m.ktr * dr - m.ctr * zrd) : 0;
+      // drive
+      const tr = m.p.rampT || 0.07, ramp = t < tr ? (t / tr) * (t / tr) * (3 - 2 * t / tr) : 1;
+      const wv = w * m.Rr, conv = Math.max(m.coupleRatio, 1 - (1 - m.coupleRatio) * wv / m.coupleV);
+      const Tw = ramp * Math.min(m.F0 * m.Rr * conv, m.P / Math.max(w, 1));
+      const slip = kap;
+      const kapd = ((w * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
+      let Fx = muCurve(m, slip, Nr) * Nr + m.cTire * (Nr / m.Wr) * m.sigma * kapd;
+      const Fcap = 1.05 * m.mup * Nr; if (Fx > Fcap) Fx = Fcap; if (Fx < -Fcap) Fx = -Fcap;
+      const Froll = 0.012 * (Nf + Nr) * (v > 0.01 ? 1 : 0), Faero = 0.5 * 1.2 * 0.8 * v * v;
+      ax = (Fx - Froll - Faero) / m.M;
+      if (v <= 0 && ax < 0) ax = 0;
+      const geo = geometry(m, z, th, zr);
+      const Flx = Fx - m.mur * ax, Fly = Flx * geo.tanPhi;
+      const Ffront = m.muf * ax + 0.012 * Nf;
+      // body
+      const cgY = m.hs + z;
+      const Fbody = Ff + Fr + Fly - m.ms * G;
+      let Mb = pf[2] * Ff + pr[2] * Fr;
+      Mb += (geo.ic.x - m.xs) * Fly - (geo.ic.y - cgY) * Flx;
+      Mb += (pf[1] - cgY) * Ffront;
+      const zdd = Fbody / m.ms, thdd = Mb / m.I;
+      const zfdd = (Nf - Ff - m.muf * G) / m.muf;
+      const zrdd = (Nr - Fr - Fly - m.mur * G) / m.mur;
+      const wd = (Tw - Fx * m.Rr) / m.J;
+
+      if (t >= nextRec - 1e-12) {
+        rec.push({
+          t, x: x / FT, v: v / FT, ax: ax / G, z: z / IN, th, zf: zf / IN, zr: zr / IN,
+          sf: sf / IN, sr: sr / IN, Nf: Nf / LBF, Nr: Nr / LBF, slip, Fx: Fx / LBF, wAng,
+          frontLift: Math.max(0, (zf - m.df0) / IN), as: geo.tanPhi * m.L / m.h0 * 100,
+          ic: { x: geo.ic.x / IN, y: geo.ic.y / IN },
+          dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN,
+        });
+        nextRec += recEvery;
+      }
+      // integrate (semi-implicit Euler)
+      v += ax * dt; if (v < 0) v = 0; x += v * dt;
+      zd += zdd * dt; z += zd * dt;
+      thd += thdd * dt; th += thd * dt;
+      zfd += zfdd * dt; zf += zfd * dt;
+      zrd += zrdd * dt; zr += zrd * dt;
+      kap += kapd * dt;
+      w += wd * dt; if (w < 0) w = 0; wAng += w * dt;
+      t += dt;
+      if (t30 === null && x >= 30 * FT) t30 = t;
+      if (t60 === null && x >= 60 * FT) t60 = t;
+      if (x >= (opts.stopFt || 80) * FT) break;
+    }
+    return { m, rec, t60, t30 };
+  }
+
+  return { run, build, bodyPt, geometry, IN, FT };
+}
+const SIM = simFactory();
+if (typeof module !== 'undefined') module.exports = SIM;

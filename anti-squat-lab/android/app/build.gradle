@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// CI passes the run number so every build installs over the last one.
+def buildNumber = (System.getenv('ASL_BUILD_NUMBER') ?: '1') as int
+
+android {
+    namespace 'com.fdt.antisquatlab'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.fdt.antisquatlab'
+        minSdk 24
+        targetSdk 34
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('ASL_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('ASL_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ASL_KEY_ALIAS')
+                keyPassword System.getenv('ASL_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('ASL_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        // Sideloaded hobby app: never fail the build on Play Store policy checks.
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    androidResources {
+        // keep the bundled page and fonts uncompressed for fast WebView loads
+        noCompress 'html', 'woff2'
+    }
+}

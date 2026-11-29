@@ -1,0 +1,597 @@
+<title>Mustang Anti-Squat Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Side-by-side launch simulation of one Mustang at four rear anti-squat settings.">
+<meta name="theme-color" content="#e9edf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0f12" media="(prefers-color-scheme: dark)">
+<!--FONTS-->
+<style>
+/* Layout: phone = app shell with a bottom tab bar (Launch, Traces, Results, Setup, Guide) and a
+   docked transport; wide = one working column with every view stacked. Concrete-pad neutrals,
+   timing-board type, lane colors carry identity everywhere. */
+:root {
+  --bg: #e9edf1;
+  --surface: #ffffff;
+  --surface-2: #f4f6f8;
+  --ink: #12171c;
+  --ink-2: #535e69;
+  --ink-3: #78828c;
+  --line: #dde2e7;
+  --axis: #b4bcc5;
+  --focus: #1d6fd0;
+  --go: #11884a;
+  --go-ink: #ffffff;
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --good: #0aac23;
+  --critical: #dc3c3d;
+  --sky: #f7f9fa;
+  --pad: #d4d9de;
+  --pad-edge: #aab2bb;
+  --pad-mark: #ffffff;
+  --pad-ink: #58626c;
+  --rubber: 24, 26, 28;
+  --shadow: 18, 22, 26;
+  --paint: #29313b;
+  --paint-hi: #3d4753;
+  --glass: #91a4b5;
+  --trim: #11151a;
+  --tire: #16181b;
+  --tire-wall: #33383e;
+  --rim: #c8cfd6;
+  --rim-dark: #8b959f;
+  --headlight: #f3f0d9;
+  --taillight: #c3343b;
+  --smoke: 186, 192, 198;
+  --overlay: #12171c;
+  --overlay-2: #4f5a65;
+  --halo: rgba(255, 255, 255, 0.85);
+  --bar-bg: rgba(255, 255, 255, 0.92);
+
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.125rem;
+  --step-2: 1.5rem;
+  --step-3: clamp(2.1rem, 5vw, 3.4rem);
+  --radius: 10px;
+  --tabbar-h: 60px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0f12; --surface: #14191e; --surface-2: #1a2026; --ink: #e6eaee; --ink-2: #9aa4ae; --ink-3: #737d87;
+    --line: #283038; --axis: #424b54; --focus: #5aa2f5; --go: #22b45c; --go-ink: #04120a;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0; --shadow: 0, 0, 0;
+    --paint: #aeb8c2; --paint-hi: #c9d2da; --glass: #3a4754; --trim: #0a0c0e; --tire: #0c0d0f; --tire-wall: #30353b;
+    --rim: #8e99a4; --rim-dark: #5b6570; --headlight: #f3f0d9; --taillight: #d8454c; --smoke: 150, 158, 166;
+    --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85); --bar-bg: rgba(20, 25, 30, 0.94);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c0f12; --surface: #14191e; --surface-2: #1a2026; --ink: #e6eaee; --ink-2: #9aa4ae; --ink-3: #737d87;
+  --line: #283038; --axis: #424b54; --focus: #5aa2f5; --go: #22b45c; --go-ink: #04120a;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --sky: #11161a; --pad: #252b31; --pad-edge: #3b434b; --pad-mark: #dfe5ea; --pad-ink: #8f99a3; --rubber: 0, 0, 0; --shadow: 0, 0, 0;
+  --paint: #aeb8c2; --paint-hi: #c9d2da; --glass: #3a4754; --trim: #0a0c0e; --tire: #0c0d0f; --tire-wall: #30353b;
+  --rim: #8e99a4; --rim-dark: #5b6570; --headlight: #f3f0d9; --taillight: #d8454c; --smoke: 150, 158, 166;
+  --overlay: #e6eaee; --overlay-2: #a9b3bc; --halo: rgba(17, 22, 26, 0.85); --bar-bg: rgba(20, 25, 30, 0.94);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.app {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.05; }
+h2 { font-size: var(--step-2); font-weight: 700; letter-spacing: 0.01em; text-transform: uppercase; }
+h3 { font-size: var(--step-1); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+p { margin: 0; }
+button { font-family: inherit; }
+.label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step--1);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.phone-only { display: none !important; }
+
+/* Masthead */
+.masthead { display: grid; gap: 10px; }
+.masthead h1 { font-size: var(--step-3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.005em; }
+.masthead .dek { max-width: 68ch; color: var(--ink-2); font-size: 1rem; }
+.masthead .dek strong { color: var(--ink); font-weight: 600; }
+.topbar { display: none; }
+.brand-mark { width: 26px; height: 26px; flex: none; border-radius: 7px; }
+
+/* Controls */
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px;
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+}
+.transport { display: flex; align-items: center; gap: 12px; flex: 1 1 520px; min-width: 0; }
+.view-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.tree { display: grid; grid-template-columns: repeat(2, 10px); gap: 3px; padding: 5px; border-radius: 6px; background: var(--trim); flex: none; }
+.bulb { width: 10px; height: 10px; border-radius: 50%; background: #2a3036; transition: background-color 60ms linear, box-shadow 60ms linear; }
+.bulb.stage.on { background: #f5f2e3; box-shadow: 0 0 6px #f5f2e3; }
+.bulb.amber.on { background: #ffb20f; box-shadow: 0 0 7px #ffb20f; }
+.bulb.green.on { background: #2ee06d; box-shadow: 0 0 8px #2ee06d; }
+.btn {
+  font: 600 var(--step-0)/1 var(--font-body);
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  padding: 9px 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; flex: none;
+}
+.btn:hover { border-color: var(--axis); }
+.btn:active { transform: translateY(1px); }
+.btn-go { background: var(--go); border-color: var(--go); color: var(--go-ink); font-family: var(--font-display); font-size: 1.2rem; letter-spacing: 0.07em; text-transform: uppercase; padding: 9px 20px; }
+.btn-go:hover { filter: brightness(1.06); border-color: var(--go); }
+.btn svg { width: 15px; height: 15px; fill: currentColor; }
+.icon-btn { padding: 9px 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.seg button {
+  font: 500 var(--step--1)/1 var(--font-mono); padding: 9px 10px; border: 0; background: transparent; color: var(--ink-2);
+  cursor: pointer; min-height: 38px; min-width: 40px;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.scrub { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.scrub input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ink); height: 28px; }
+.clock { font: 500 1.05rem/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 7.2ch; text-align: right; }
+.ctl-group { display: flex; align-items: center; gap: 8px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: var(--step--1); color: var(--ink-2); min-height: 38px; }
+.switch input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
+
+/* Lanes */
+.lanes { display: grid; gap: 10px; }
+.lane { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.lane-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.lane-name { display: flex; align-items: center; gap: 9px; min-width: 11.5rem; }
+.lane-name .key { width: 22px; height: 4px; border-radius: 2px; flex: none; }
+.lane-name .as { font: 700 1.45rem/1 var(--font-display); letter-spacing: 0.01em; white-space: nowrap; }
+.lane-name .as small { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0.06em; text-transform: uppercase; margin-left: 4px; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); font: 600 0.72rem/1.2 var(--font-display);
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
+}
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); display: inline-block; flex: none; }
+.pill[data-tone="good"] i { background: var(--good); }
+.pill[data-tone="good"] { color: var(--ink); }
+.pill[data-tone="critical"] { color: var(--ink); border-color: color-mix(in srgb, var(--critical) 45%, var(--line)); }
+.pill[data-tone="critical"] i { background: var(--critical); }
+.readouts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-left: auto; }
+.ro { display: grid; gap: 0; min-width: 4.6rem; }
+.ro span:first-child { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.ro span:last-child { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lane canvas { display: block; width: 100%; }
+.lane-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--ink-3); font-size: var(--step--1); }
+.legend-geo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: var(--step--1); color: var(--ink-2); }
+.legend-geo span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-geo svg { width: 22px; height: 10px; overflow: visible; flex: none; }
+
+/* Cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.card-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; min-width: 0; }
+.card-head > .card-title { display: grid; gap: 4px; }
+.card-head p { color: var(--ink-2); font-size: var(--step--1); max-width: 60ch; }
+.metric-tabs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+.metric-tabs button {
+  font: 500 var(--step--1)/1 var(--font-body); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); cursor: pointer; min-height: 36px; white-space: nowrap;
+}
+.metric-tabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--step--1); color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 18px; height: 2px; border-radius: 1px; display: inline-block; }
+.chart-wrap { position: relative; }
+.chart-wrap svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart-wrap svg text { font-family: var(--font-mono); font-size: 11px; fill: var(--ink-2); }
+.tooltip {
+  position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); font-size: var(--step--1); min-width: 10.5rem; display: grid; gap: 4px; z-index: 3;
+}
+.tooltip .tt-time { font: 600 0.72rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.tooltip .tt-row { display: grid; grid-template-columns: 14px auto 1fr; align-items: center; gap: 8px; }
+.tooltip .tt-row i { width: 14px; height: 2px; border-radius: 1px; }
+.tooltip .tt-row b { font: 600 0.86rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+.tooltip .tt-row span { color: var(--ink-2); }
+.note { color: var(--ink-3); font-size: var(--step--1); }
+
+/* Results */
+.slip-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.table-wrap { overflow-x: auto; }
+table.slip { border-collapse: collapse; width: 100%; font-size: var(--step--1); }
+table.slip th, table.slip td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.slip th:first-child, table.slip td:first-child { text-align: left; padding-left: 0; }
+table.slip thead th { font: 600 0.8rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+table.slip thead th .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+table.slip td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.slip td:first-child { font-family: var(--font-body); white-space: normal; color: var(--ink-2); }
+table.slip td small { display: block; color: var(--ink-3); font-size: 0.72rem; }
+table.slip td.best { font-weight: 600; }
+table.slip td.best::after { content: "quickest"; display: block; font: 600 0.66rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--good); }
+.reads { display: grid; gap: 12px; }
+.read { display: grid; grid-template-columns: 4px 1fr; gap: 12px; }
+.read .bar { border-radius: 2px; }
+.read h3 { font-size: 1rem; margin-bottom: 2px; }
+.read p { color: var(--ink-2); font-size: var(--step--1); }
+
+/* Setup */
+.setup-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; align-content: start; min-width: 0; }
+legend { padding: 0; margin-bottom: 2px; }
+.field { display: grid; gap: 4px; }
+.field label { font-size: var(--step--1); color: var(--ink-2); display: flex; justify-content: space-between; gap: 8px; }
+.field label output { font-family: var(--font-mono); color: var(--ink); }
+.field input[type="number"], .field select {
+  font: 500 1rem/1.2 var(--font-mono); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); width: 100%; min-height: 42px;
+}
+.field input[type="range"] { width: 100%; accent-color: var(--ink); height: 30px; }
+.as-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.as-inputs .field label { justify-content: flex-start; align-items: center; }
+.as-inputs .field label i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.setup-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-3); font-size: var(--step--1); }
+
+/* Guide */
+.guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.guide-grid .wide { grid-column: 1 / -1; }
+.card ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: var(--ink-2); font-size: var(--step--1); }
+.card li strong { color: var(--ink); font-weight: 600; }
+.diagram { overflow-x: auto; }
+.diagram svg { display: block; width: 100%; height: auto; }
+.diagram text { font-family: var(--font-mono); font-size: 15px; fill: var(--ink-2); }
+.diagram .t-strong { fill: var(--ink); font-weight: 500; }
+
+/* Tab bar (phone only) */
+.tabbar { display: none; }
+
+@media (max-width: 980px) {
+  .slip-grid { grid-template-columns: minmax(0, 1fr); }
+  .setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Phone app shell ---------- */
+@media (max-width: 760px) {
+  .phone-only { display: revert !important; }
+  .wide-only { display: none !important; }
+  .app { padding-block: 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px); gap: 12px; }
+  main { gap: 12px; }
+  .masthead .intro { display: none; }
+  .topbar {
+    display: flex; align-items: center; gap: 10px; min-height: 52px;
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 6; background: var(--bg);
+    margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar .brand { font: 700 1.25rem/1 var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; }
+  .setup-chip {
+    margin-left: auto; min-width: 0; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 500 0.78rem/1 var(--font-mono); color: var(--ink-2); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px 11px; cursor: pointer;
+  }
+  .app[data-view="launch"] .view:not(.view-launch),
+  .app[data-view="traces"] .view:not(.view-traces),
+  .app[data-view="results"] .view:not(.view-results),
+  .app[data-view="setup"] .view:not(.view-setup),
+  .app[data-view="guide"] .view:not(.view-guide) { display: none; }
+  .view { gap: 10px; }
+  .view-launch { display: flex; flex-direction: column; }
+  .view-launch .lanes { order: 1; gap: 8px; }
+  .view-launch .lane-foot { display: none; }
+  .controls {
+    order: 2; position: sticky; top: auto; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
+    padding: 10px; gap: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  }
+  .transport { flex: 1 1 100%; gap: 8px; }
+  .transport .tree { display: none; }
+  .btn-go { padding: 9px 14px; font-size: 1.1rem; }
+  .clock { min-width: 6.4ch; font-size: 0.95rem; }
+  .view-opts { display: none; flex: 1 1 100%; justify-content: space-between; gap: 10px; }
+  .controls.open .view-opts { display: flex; }
+  .lane-head { padding: 7px 10px 6px; gap: 4px 10px; }
+  .lane-name { min-width: 0; gap: 7px; }
+  .lane-name .as { font-size: 1.25rem; }
+  .lane-name .as small { font-size: 0.78rem; }
+  .pills { margin-left: auto; gap: 4px; }
+  .pill { font-size: 0.64rem; padding: 2px 7px 2px 6px; }
+  .readouts { margin-left: 0; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 8px; }
+  .ro { min-width: 0; }
+  .ro span:first-child { font-size: 0.6rem; }
+  .ro span:last-child { font-size: 0.8rem; }
+  .ro.ro-x { display: none; }
+  .card { padding: 14px; gap: 12px; border-radius: 12px; }
+  h2 { font-size: 1.35rem; }
+  .card-head > .metric-tabs { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% + 28px); margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; }
+  .metric-tabs::-webkit-scrollbar { display: none; }
+  .slip-grid { gap: 14px; }
+  table.slip { font-size: 0.75rem; }
+  table.slip th, table.slip td { padding: 7px 4px; }
+  table.slip td small { display: none; }
+  table.slip thead th .key { display: block; width: 100%; margin: 0 0 4px; }
+  .setup-grid, .guide-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .tabbar {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
+    background: var(--bar-bg); border-top: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  .tabbar button {
+    height: var(--tabbar-h); border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+    display: grid; place-items: center; align-content: center; gap: 3px; padding: 6px 2px;
+    font: 600 0.7rem/1 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase;
+  }
+  .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar button[aria-current="page"] { color: var(--ink); }
+  .tabbar button[aria-current="page"] svg { stroke-width: 2.2; }
+}
+@media (max-width: 760px) and (orientation: landscape) and (max-height: 520px) {
+  .view-launch .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readouts { display: none; }
+  .controls { bottom: calc(var(--tabbar-h) + 6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bulb { transition: none; }
+}
+</style>
+<!--BODY-->
+<div class="app" id="app" data-view="launch">
+  <header class="masthead">
+    <div class="topbar">
+      <svg class="brand-mark" viewBox="0 0 108 108" aria-hidden="true"><use href="#icon-art"/></svg>
+      <span class="brand">Anti-Squat Lab</span>
+      <button class="setup-chip" id="setup-chip" type="button" aria-label="Open setup sheet">Fox body</button>
+    </div>
+    <div class="intro">
+      <div class="label">Rear 4-link · launch model · same car, four bar settings</div>
+      <h1>Mustang Anti-Squat Lab</h1>
+      <p class="dek">Four copies of the same Mustang leave the line together. The only thing that changes is rear anti-squat:
+        <strong id="dek-as">27%, 100%, 120% and 160%</strong>.
+        Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number comes from the physics model running on this page, so change the car in the setup sheet and the run updates.</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="view view-launch" aria-label="Launch">
+      <section class="controls" id="controls" aria-label="Playback">
+        <div class="transport">
+          <div class="tree" aria-hidden="true">
+            <span class="bulb stage" data-b="s1"></span><span class="bulb stage" data-b="s2"></span>
+            <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
+            <span class="bulb amber" data-b="a"></span><span class="bulb amber" data-b="a"></span>
+            <span class="bulb green" data-b="g"></span><span class="bulb green" data-b="g"></span>
+          </div>
+          <button class="btn btn-go" id="launch" type="button">Launch</button>
+          <button class="btn icon-btn" id="playpause" type="button" aria-label="Play">
+            <svg viewBox="0 0 14 14" aria-hidden="true"><path id="pp-icon" d="M3 1.5v11l9-5.5z"/></svg><span id="pp-text" class="wide-only">Play</span>
+          </button>
+          <div class="scrub">
+            <label class="label wide-only" for="scrubber">Time</label>
+            <input type="range" id="scrubber" min="0" max="1.9" step="0.002" value="0.42" aria-label="Time">
+            <span class="clock" id="clock">0.420 s</span>
+          </div>
+          <button class="btn icon-btn phone-only" id="opts-toggle" type="button" aria-expanded="false" aria-controls="view-opts" aria-label="Playback options">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7.2a2 2 0 0 1 3.6 0H14v1.5h-1.2a2 2 0 0 1-3.6 0H2zM2 10.5h1.2a2 2 0 0 1 3.6 0H14V12H6.8a2 2 0 0 1-3.6 0H2z"/></svg>
+          </button>
+        </div>
+        <div class="view-opts" id="view-opts">
+          <div class="ctl-group">
+            <span class="label">Speed</span>
+            <div class="seg" id="speed" role="group" aria-label="Playback speed">
+              <button type="button" data-v="0.1" aria-pressed="false">0.1×</button>
+              <button type="button" data-v="0.25" aria-pressed="true">¼×</button>
+              <button type="button" data-v="0.5" aria-pressed="false">½×</button>
+              <button type="button" data-v="1" aria-pressed="false">1×</button>
+            </div>
+          </div>
+          <div class="ctl-group">
+            <span class="label">Motion</span>
+            <div class="seg" id="exag" role="group" aria-label="Vertical motion scale">
+              <button type="button" data-v="1" aria-pressed="false">True</button>
+              <button type="button" data-v="2" aria-pressed="true">×2</button>
+              <button type="button" data-v="3" aria-pressed="false">×3</button>
+            </div>
+          </div>
+          <label class="switch"><input type="checkbox" id="geo" checked> Bars and lines</label>
+        </div>
+      </section>
+
+      <section class="lanes" id="lanes" aria-label="Launch lanes"></section>
+
+      <div class="lane-foot">
+        <div class="legend-geo legend-key" aria-label="Overlay key"></div>
+        <span class="exag-note">Vertical motion drawn ×2. Readouts are true inches.</span>
+      </div>
+    </section>
+
+    <section class="view view-traces card" aria-labelledby="traces-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="traces-h">Traces</h2>
+          <p id="metric-desc">Rear tire load over the run.</p>
+        </div>
+        <div class="metric-tabs" id="metric-tabs" role="group" aria-label="Choose a trace"></div>
+      </div>
+      <div class="legend" id="chart-legend"></div>
+      <div class="chart-wrap" id="chart-wrap">
+        <svg id="chart" role="img" aria-label="Line chart of the selected trace for the four anti-squat settings"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+      </div>
+      <p class="note">Tap or drag on the chart to move the playhead. The lanes follow.</p>
+    </section>
+
+    <section class="view view-results card" aria-labelledby="slip-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="slip-h">Launch slip</h2>
+          <p>Model results for each setting. 60-ft times are from a dead stop with no rollout, so they read slower than a real timeslip. Compare them with each other, not with the board.</p>
+        </div>
+      </div>
+      <div class="slip-grid">
+        <div class="table-wrap"><table class="slip" id="slip-table"></table></div>
+        <div class="reads" id="reads"></div>
+      </div>
+    </section>
+
+    <section class="view view-setup card" aria-labelledby="setup-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="setup-h">Setup sheet</h2>
+          <p>Starts from Fox-body numbers on drag radials and a prepped track. Put in your own car and the four lanes re-run as you type. Your setup is saved on this device.</p>
+        </div>
+      </div>
+      <form id="setup" class="setup-grid" autocomplete="off">
+        <fieldset>
+          <legend class="label">Car</legend>
+          <div class="field"><label for="preset">Body</label>
+            <select id="preset">
+              <option value="fox">Fox body (1979–93)</option>
+              <option value="sn95">SN95 / New Edge (1994–04)</option>
+              <option value="s197">S197 (2005–14)</option>
+              <option value="s550">S550 (2015–23), as solid axle</option>
+            </select></div>
+          <div class="field"><label for="weight">Race weight, with driver <output>lb</output></label><input type="number" inputmode="decimal" id="weight" min="2400" max="5000" step="10"></div>
+          <div class="field"><label for="wb">Wheelbase <output>in</output></label><input type="number" inputmode="decimal" id="wb" min="90" max="120" step="0.1"></div>
+          <div class="field"><label for="cg">CG height <output>in</output></label><input type="number" inputmode="decimal" id="cg" min="14" max="28" step="0.1"></div>
+          <div class="field"><label for="frontPct">Weight on the front <output>%</output></label><input type="number" inputmode="decimal" id="frontPct" min="40" max="65" step="0.5"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Launch</legend>
+          <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
+          <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
+          <div class="field"><label for="track">Track</label>
+            <select id="track">
+              <option value="2.2">Sticky prep, drag radials</option>
+              <option value="1.9">Good prep</option>
+              <option value="1.6">Marginal prep</option>
+              <option value="1.2">Street, no prep</option>
+            </select></div>
+          <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" inputmode="decimal" id="rearTireDia" min="24" max="34" step="0.5"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Suspension</legend>
+          <div class="field"><label for="rearShock">Rear shock rebound</label>
+            <select id="rearShock">
+              <option value="0.15">Loose</option>
+              <option value="0.35">Medium</option>
+              <option value="0.6">Firm</option>
+            </select></div>
+          <div class="field"><label for="frontShock">Front shocks</label>
+            <select id="frontShock">
+              <option value="loose">90/10, easy extension</option>
+              <option value="medium">Street, even valving</option>
+            </select></div>
+          <div class="field"><label for="frontExt">Front travel to top-out <output>in</output></label><input type="number" inputmode="decimal" id="frontExt" min="1" max="8" step="0.25"></div>
+          <div class="field"><label for="rearRate">Rear spring rate, both sides <output>lb/in</output></label><input type="number" inputmode="numeric" id="rearRate" min="100" max="900" step="10"></div>
+          <div class="field"><label for="icLen">IC length ahead of the axle <output>in</output></label><input type="number" inputmode="numeric" id="icLen" min="25" max="120" step="1"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Anti-squat settings</legend>
+          <div class="as-inputs" id="as-inputs"></div>
+          <p class="note">The bar angles in each lane are solved from the IC length and these percentages. They then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
+        </fieldset>
+      </form>
+      <div class="setup-foot">
+        <span id="sim-status" role="status">Model ready.</span>
+        <button class="btn" type="button" id="reset">Reset to Fox defaults</button>
+      </div>
+    </section>
+
+    <section class="view view-guide" aria-label="Guide">
+      <div class="guide-grid">
+        <div class="card wide">
+          <h2>Anti-squat in one picture</h2>
+          <div class="diagram" id="diagram"></div>
+          <div class="legend diagram-legend" id="diagram-legend"></div>
+          <div class="legend-geo legend-key" aria-label="Lane overlay key"></div>
+        </div>
+        <div class="card">
+          <h2>Reading the lanes</h2>
+          <ul>
+            <li><strong>IC below the 100% line:</strong> under 100% anti-squat. Part of the weight transfer goes through the springs, so the rear squats and the tire load builds as the body settles.</li>
+            <li><strong>IC on the line:</strong> 100%. The bars carry the whole transfer. The rear neither squats nor rises.</li>
+            <li><strong>IC above the line:</strong> over 100%. The bars push the body up off the axle (separation) and drive the tire into the track right away. That is the hit.</li>
+            <li><strong>Front tires leave the ground</strong> when the front shocks top out and the front still has upward speed. More hook means more g, and more g means more lift.</li>
+            <li><strong>Live anti-squat</strong> is not fixed. As the rear separates, the bars swing and the IC climbs, so a 160% car reads higher mid-launch. A squatting car loses anti-squat as it goes down.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>What the model includes</h2>
+          <ul>
+            <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
+            <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+            <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds.</li>
+            <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
+            <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
+            <li>Fonts: Barlow Condensed and IBM Plex, SIL Open Font License 1.1.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <button type="button" data-view="launch" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="8" height="19" rx="2.5"/><circle cx="12" cy="7.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="16.5" r="1.4"/></svg>Launch</button>
+    <button type="button" data-view="traces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5l5-6 4 3.5 5.5-8L21 9"/><path d="M3 20.5h18"/></svg>Traces</button>
+    <button type="button" data-view="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11.5h6M9 15.5h3.5"/></svg>Results</button>
+    <button type="button" data-view="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M18 6h2M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15.5" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></svg>Setup</button>
+    <button type="button" data-view="guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.6v.01" stroke-width="2.6"/></svg>Guide</button>
+  </nav>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="icon-art">
+      <rect width="108" height="108" rx="24" fill="#14191e"/>
+      <rect x="0" y="74" width="108" height="34" fill="#232a31"/>
+      <path d="M12 74h84" stroke="#3a434c" stroke-width="2"/>
+      <g transform="rotate(-9 30 70)">
+        <path d="M14 62l2-8 10-3 13-9h21l12 6 15 3 4 6v5H14z" fill="#c9d2da"/>
+        <path d="M41 45h18l9 7H33z" fill="#3a4754"/>
+        <circle cx="30" cy="66" r="9" fill="#0b0d0f"/><circle cx="30" cy="66" r="4" fill="#8e99a4"/>
+        <circle cx="80" cy="64" r="7.5" fill="#0b0d0f"/><circle cx="80" cy="64" r="3.4" fill="#8e99a4"/>
+      </g>
+      <path d="M31 75L92 46" stroke="#f2a600" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="70" cy="56" r="4.6" fill="#ffffff" stroke="#14191e" stroke-width="2"/>
+    </g>
+  </defs>
+</svg>
