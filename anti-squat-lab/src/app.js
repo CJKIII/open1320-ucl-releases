@@ -7,36 +7,46 @@
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const phoneMQ = window.matchMedia('(max-width: 760px)');
   const IS_APP = !!window.ASL_APP;
-  const STORE_KEY = 'asl.v1';
+  const STORE_KEY = 'asl.v2';
   const store = {
     get() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (_) { return null; } },
     set(v) { try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); } catch (_) { /* storage unavailable */ } },
   };
-  const PRESET_SHORT = { fox: 'Fox', sn95: 'SN95', s197: 'S197', s550: 'S550' };
+  const PRESET_SHORT = { mine: 'My 04 LQ4', fox: 'Fox', sn95: 'SN95', s197: 'S197', s550: 'S550' };
   const TRACK_SHORT = { '2.2': 'Sticky', '1.9': 'Good prep', '1.6': 'Marginal', '1.2': 'Street' };
 
+  // "mine": 2004 V6 Mustang, iron 6.0 LQ4 with a 7875 turbo and 4in front-mount intercooler, 4L80E,
+  // 3.73 gears, tubular front end, 10 gal trunk cell, full interior. Weights are estimates from the parts list.
+  // Launch hit 1.75 g is the estimate for 2,800 rpm on 5 psi off the foot brake.
   const PRESETS = {
+    mine: {
+      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, launchG: 1.75, rwhp: 800, track: '2.2', rearTireDia: 28,
+      rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
+      launchMode: 'foot', preloadLb: 1500, as: [27, 100, 110, 120],
+    },
     fox:  { weight: 3250, wb: 100.5, cg: 20.5, frontPct: 56 },
     sn95: { weight: 3450, wb: 101.3, cg: 20.5, frontPct: 57 },
     s197: { weight: 3750, wb: 107.1, cg: 21.0, frontPct: 53 },
     s550: { weight: 3900, wb: 107.1, cg: 20.5, frontPct: 53 },
   };
-  const FORM_DEFAULTS = {
-    preset: 'fox', ...PRESETS.fox, launchG: 1.6, rwhp: 650, track: '2.2', rearTireDia: 28,
-    rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearRate: 320, icLen: 55, as: [27, 100, 120, 160],
-  };
+  const FORM_DEFAULTS = { preset: 'mine', ...PRESETS.mine };
+  // Rear spring motion ratio: coilovers on the axle move almost 1:1 with the wheel; the stock spring
+  // pocket on the lower arm sits about 72% of the way out from the arm's pivot.
+  const SPRING_MR = { axle: 0.95, arm: 0.72 };
+  const FRONT_GRIP = 0.9; // front tire grip when holding the car on the brake
   const FIXED = {
     unsprungF: 110, unsprungR: 260, frontTireDia: 26, rearTireK: 2200, frontTireK: 2400, frontRate: 220, di: 1.05,
     rearComp: 3.0, rearExt: 3.5, wheelInertia: 15, slideRatio: 0.72, peakSlip: 0.15, coupleRatio: 0.7, coupleMph: 40,
     decay: 0.25, rampT: 0.07, cTire: 9000, relax: 0.3, rearCompZeta: 0.35,
   };
   const FRONT_SHOCKS = { loose: { ext: 0.12, comp: 0.7 }, medium: { ext: 0.3, comp: 0.5 } };
-  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearRate', 'icLen'];
+  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb'];
+  const SELECT_FIELDS = ['track', 'rearShock', 'frontShock', 'rearMount', 'launchMode'];
 
   const S = {
     form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
     lanes: [], t: 0.42, tMax: 1.9, playing: false, speed: 0.25, exag: 2, geo: true, metric: 'Nr',
-    timers: [], dirty: true, view: 'launch', simBusy: false,
+    timers: [], dirty: true, view: 'launch', simBusy: false, tMin: 0, staged: false,
   };
   let C = {};
   let dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
@@ -68,8 +78,13 @@
     return {
       ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, launchG: f.launchG, rwhp: f.rwhp,
       mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: +f.rearShock, frontExtZeta: fs.ext, frontCompZeta: fs.comp,
-      frontExt: f.frontExt, rearRate: f.rearRate, icLen: f.icLen,
+      frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
     };
+  }
+  const frontHoldLimit = f => f.weight * f.frontPct / 100 * FRONT_GRIP;
+  function simOpts(f) {
+    const foot = f.launchMode === 'foot';
+    return { tEnd: 2.8, stopFt: 90, preloadLb: foot ? Math.min(f.preloadLb, frontHoldLimit(f)) : 0, holdT: 2.0 };
   }
   function buildAsInputs() {
     const box = $('#as-inputs');
@@ -87,9 +102,18 @@
   function writeForm(f) {
     $('#preset').value = f.preset;
     for (const k of NUM_FIELDS) $('#' + k).value = f[k];
-    $('#track').value = f.track; $('#rearShock').value = f.rearShock; $('#frontShock').value = f.frontShock;
+    for (const k of SELECT_FIELDS) $('#' + k).value = f[k];
     f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
     $('#launchG-out').textContent = `${(+f.launchG).toFixed(2)} g`;
+    syncStagingFields(f);
+  }
+  function syncStagingFields(f) {
+    const foot = f.launchMode === 'foot';
+    $('#preloadLb').disabled = !foot;
+    const cap = Math.round(frontHoldLimit(f) / 10) * 10;
+    $('#preload-note').textContent = foot
+      ? `Your rear brakes soak up most of the engine's push. Only what the front tires hold lifts the car, and on this car they let go at about ${fmtInt(cap)} lb, so the model caps it there.`
+      : 'The car launches from a standstill with nothing loaded, like a transbrake car.';
   }
   function readForm() {
     const f = { ...S.form, as: [...S.form.as] };
@@ -98,7 +122,7 @@
       const el = $('#' + k), v = parseFloat(el.value);
       if (Number.isFinite(v)) f[k] = clamp(v, +el.min, +el.max);
     }
-    f.track = $('#track').value; f.rearShock = $('#rearShock').value; f.frontShock = $('#frontShock').value;
+    for (const k of SELECT_FIELDS) f[k] = $('#' + k).value;
     for (let i = 0; i < 4; i++) {
       const el = $(`#as${i}`), v = parseFloat(el.value);
       if (Number.isFinite(v)) f.as[i] = clamp(v, 0, 300);
@@ -164,9 +188,11 @@
   // ------------------------------------------------------------ simulation
   function summarize(res, g) {
     const r = res.rec;
-    const o = { t60: res.t60, staticNr: g.staticNr, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
+    const hold = res.hold || null;
+    const o = { t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hookG: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
       peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
     for (const s of r) {
+      if (s.t < 0) continue; // staging on the brake
       if (s.ax > o.peakG) { o.peakG = s.ax; o.peakGT = s.t; }
       if (s.t > 1.2) continue;
       if (s.Nr > o.peakNr) { o.peakNr = s.Nr; o.peakNrT = s.t; }
@@ -178,7 +204,7 @@
     let dip = Infinity;
     for (const s of r) if (s.t > o.peakNrT && s.t < o.peakNrT + 0.35) dip = Math.min(dip, s.Nr);
     o.dipPct = Number.isFinite(dip) ? (o.peakNr - dip) / o.peakNr * 100 : 0;
-    const s10 = r[Math.round(0.1 / REC_DT)];
+    const s10 = r[Math.round((0.1 - r[0].t) / REC_DT)];
     if (s10) o.nr10 = s10.Nr;
     return o;
   }
@@ -186,7 +212,7 @@
     const puffs = [];
     for (let i = 0; i < rec.length; i += 4) {
       const s = rec[i];
-      if (s.slip > 0.22 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - 0.22) / 0.6 + 0.3, 0.3, 1) });
+      if (s.t >= 0 && s.slip > 0.22 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - 0.22) / 0.6 + 0.3, 0.3, 1) });
     }
     return puffs;
   }
@@ -194,7 +220,7 @@
     const segs = []; let cur = null;
     for (let i = 0; i < rec.length; i += 2) {
       const s = rec[i];
-      if (s.slip > 0.2) {
+      if (s.t >= 0 && s.slip > 0.2) {
         const k = clamp((s.slip - 0.2) / 0.5 + 0.35, 0.35, 1);
         if (!cur) { cur = { x0: s.x * 12 - 2, x1: s.x * 12 + 2, k }; segs.push(cur); }
         else { cur.x1 = s.x * 12 + 2; cur.k = Math.max(cur.k, k); }
@@ -204,34 +230,54 @@
   }
   // Physics runs in a background worker when the browser allows one, so typing in the
   // setup sheet never freezes the lanes. Falls back to the main thread.
-  let worker = null, workerBroken = false, simSeq = 0;
+  let worker = null, workerBroken = false, jobSeq = 0, simSeq = 0, hookSeq = 0;
   const pending = new Map();
-  const SIM_OPTS = { tEnd: 2.8, stopFt: 90 };
-  function runLocal(p, asList) { return asList.map(as => { const r = SIM.run(p, as, SIM_OPTS); return { rec: r.rec, t60: r.t60, m: r.m }; }); }
+  function jobLocal(kind, p, asList, opts) {
+    if (kind === 'hook') return asList.map(as => SIM.hookLimit(p, as, opts));
+    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold }; });
+  }
   function makeWorker() {
     try {
       if (typeof Worker === 'undefined' || typeof simFactory !== 'function') return null;
-      const src = `const SIM=(${simFactory.toString()})();\nonmessage=function(e){var d=e.data;try{postMessage({id:d.id,out:d.asList.map(function(as){var r=SIM.run(d.p,as,${JSON.stringify(SIM_OPTS)});return {rec:r.rec,t60:r.t60,m:r.m};})});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
+      const src = `const SIM=(${simFactory.toString()})();
+onmessage=function(e){var d=e.data;try{var out=d.kind==='hook'
+  ?d.asList.map(function(as){return SIM.hookLimit(d.p,as,d.opts);})
+  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold};});
+postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       w.addEventListener('message', e => {
         const job = pending.get(e.data.id); if (!job) return;
         pending.delete(e.data.id);
-        job.resolve(e.data.error ? runLocal(job.p, job.asList) : e.data.out);
+        job.resolve(e.data.error ? jobLocal(job.kind, job.p, job.asList, job.opts) : e.data.out);
       });
       w.addEventListener('error', ev => {
         if (ev && ev.preventDefault) ev.preventDefault();
         workerBroken = true;
-        for (const [id, job] of pending) { pending.delete(id); job.resolve(runLocal(job.p, job.asList)); }
+        for (const [id, job] of pending) { pending.delete(id); job.resolve(jobLocal(job.kind, job.p, job.asList, job.opts)); }
       });
       return w;
     } catch (_) { return null; }
   }
-  function runSims(p, asList) {
-    const id = ++simSeq;
-    if (!worker || workerBroken) return Promise.resolve({ id, out: runLocal(p, asList) });
+  function runJob(kind, p, asList, opts) {
+    const id = ++jobSeq;
+    if (!worker || workerBroken) {
+      // main-thread fallback: let the frame paint before the heavier hook search
+      return new Promise(resolve => setTimeout(() => resolve(jobLocal(kind, p, asList, opts)), kind === 'hook' ? 60 : 0));
+    }
     return new Promise(resolve => {
-      pending.set(id, { p, asList, resolve: out => resolve({ id, out }) });
-      worker.postMessage({ id, p, asList });
+      pending.set(id, { kind, p, asList, opts, resolve });
+      worker.postMessage({ id, kind, p, asList, opts });
+    });
+  }
+  // After each run, find the biggest launch hit each lane takes without spinning.
+  function findHookLimits() {
+    const seq = ++hookSeq;
+    const p = toParams(S.form), asList = [...S.form.as], opts = simOpts(S.form);
+    S.lanes.forEach(l => { l.sum.hookG = null; });
+    runJob('hook', p, asList, opts).then(out => {
+      if (seq !== hookSeq) return;
+      S.lanes.forEach((l, i) => { l.sum.hookG = out[i]; });
+      renderSlip();
     });
   }
   function applyResults(out, ms) {
@@ -245,35 +291,40 @@
     });
     const t60s = S.lanes.map(l => l.sum.t60).filter(Boolean);
     const lastT = Math.min(...S.lanes.map(l => l.rec[l.rec.length - 1].t));
+    S.tMin = Math.round(S.lanes[0].rec[0].t / REC_DT) * REC_DT;
+    S.staged = S.tMin < 0;
     S.tMax = Math.round(Math.min(lastT, (t60s.length ? Math.max(...t60s) : 2.5) + 0.15) / REC_DT) * REC_DT;
-    S.t = clamp(S.t, 0, S.tMax);
+    S.t = clamp(S.t, S.tMin, S.tMax);
+    $('#scrubber').min = S.tMin.toFixed(3);
     $('#scrubber').max = S.tMax.toFixed(3);
     $('#sim-status').textContent = `Ran four launches in ${ms} ms.`;
     const asl = S.form.as.map(v => `${Math.round(v)}%`);
     $('#dek-as').textContent = `${asl.slice(0, 3).join(', ')} and ${asl[3]}`;
-    updateChip();
+    updateChip(); syncStagingFields(S.form);
     renderSlip(); renderChart(); S.dirty = true;
+    findHookLimits();
   }
   function simulate(sync) {
     const t0 = performance.now();
-    const p = toParams(S.form), asList = [...S.form.as];
-    if (sync) { applyResults(runLocal(p, asList), Math.round(performance.now() - t0)); return; }
+    const p = toParams(S.form), asList = [...S.form.as], opts = simOpts(S.form);
+    if (sync) { applyResults(jobLocal('run', p, asList, opts), Math.round(performance.now() - t0)); return; }
     $('#sim-status').textContent = 'Running the four launches…';
-    runSims(p, asList).then(({ id, out }) => {
-      if (id !== simSeq) return; // a newer edit superseded this run
+    const seq = ++simSeq;
+    runJob('run', p, asList, opts).then(out => {
+      if (seq !== simSeq) return; // a newer edit superseded this run
       applyResults(out, Math.round(performance.now() - t0));
     });
   }
   function updateChip() {
     const f = S.form;
-    const chip = `${PRESET_SHORT[f.preset] || 'Custom'} · ${(+f.launchG).toFixed(2)} g · ${TRACK_SHORT[f.track] || ''}`;
+    const chip = `${PRESET_SHORT[f.preset] || 'Custom'} · ${(+f.launchG).toFixed(2)} g · ${f.launchMode === 'foot' ? 'Foot brake' : (TRACK_SHORT[f.track] || '')}`;
     $('#setup-chip').textContent = chip;
     $('#setup-chip').setAttribute('aria-label', `Setup: ${chip}. Open setup sheet`);
   }
 
   const KEYS = ['x', 'v', 'ax', 'z', 'th', 'zf', 'zr', 'sf', 'sr', 'Nf', 'Nr', 'slip', 'wAng', 'frontLift', 'as', 'dr', 'df'];
   function sampleAt(rec, t) {
-    const f = t / REC_DT; const i = Math.floor(f);
+    const f = (t - rec[0].t) / REC_DT; const i = Math.floor(f);
     if (i >= rec.length - 1) return rec[rec.length - 1];
     if (i < 0) return rec[0];
     const a = rec[i], b = rec[i + 1], u = f - i, o = { t };
@@ -340,11 +391,12 @@
     setText(l, 'rear', signedIn(s.sr));
     setText(l, 'front', s.frontLift > 0.02 ? `${s.frontLift.toFixed(2)} in up` : 'on track');
     setText(l, 'load', `${fmtInt(s.Nr)} lb`);
-    setText(l, 'slip', `${Math.round(Math.max(0, s.slip) * 100)}%`);
+    setText(l, 'slip', S.t < 0 ? '–' : `${Math.round(Math.max(0, s.slip) * 100)}%`); // on the brake the tire twists, it doesn't spin
     setText(l, 'accel', `${Math.max(0, s.ax).toFixed(2)} g`);
     setText(l, 't60', l.sum.t60 && S.t >= l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : '–');
     const best = Math.min(...S.lanes.map(x => x.sum.t60 || Infinity));
-    if (S.t < 0.001) setPill(l, 'trac', 'Staged', 'neutral');
+    if (S.t < 0) setPill(l, 'trac', 'On the brake', 'neutral');
+    else if (S.t < 0.001) setPill(l, 'trac', 'Staged', 'neutral');
     else if (l.sum.t60 && S.t >= l.sum.t60) {
       const q = l.sum.t60 - best < 0.0015;
       setPill(l, 'trac', `${q ? 'Quickest · ' : '60 ft · '}${l.sum.t60.toFixed(3)} s`, q ? 'good' : 'neutral');
@@ -353,7 +405,7 @@
     else setPill(l, 'trac', 'Hooked', 'good');
     let b = 'Level';
     if (s.frontLift > 0.1) b = 'Front tires up';
-    else if (s.sr > 0.3) b = 'Separating';
+    else if (s.sr > 0.3) b = S.t < 0 ? 'Loading up' : 'Separating';
     else if (s.sr < -0.3) b = 'Squatting';
     setPill(l, 'body', b, 'neutral');
   }
@@ -459,6 +511,12 @@
     const lw = 0.9 * ppi, rimR = 7.6 * ppi;
     drawWheel(ctx, sx(carX), sy(yR), g.Rr * ppi, rimR, s.wAng, groundY, lw);
     drawWheel(ctx, sx(carX + g.L), sy(yF), g.Rf * ppi, rimR, (s.x * 12) / g.Rf, groundY, lw);
+    if (S.t < 0) { // foot brake on: calipers clamp all four wheels
+      ctx.strokeStyle = C.taillight; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, 2.2 * ppi);
+      for (const [cx, cy] of [[sx(carX), sy(yR)], [sx(carX + g.L), sy(yF)]]) {
+        ctx.beginPath(); ctx.arc(cx, cy, rimR * 0.78, -Math.PI * 0.82, -Math.PI * 0.58); ctx.stroke();
+      }
+    }
     // body
     ctx.save(); bodyTransform();
     ctx.fillStyle = C.paint; ctx.fill(g.body.outline);
@@ -620,18 +678,24 @@
     const pad = (hi - lo) * 0.06; if (!M.zero || lo < 0) lo -= pad; hi += pad;
     const yt = niceTicks(lo, hi, W < 520 ? 4 : 5);
     const pw = W - m.l - m.r, ph = H - m.t - m.b;
-    const X = t => m.l + (t / S.tMax) * pw, Y = v => m.t + (1 - (v - yt.lo) / (yt.hi - yt.lo)) * ph;
+    const span = S.tMax - S.tMin;
+    const X = t => m.l + ((t - S.tMin) / span) * pw, Y = v => m.t + (1 - (v - yt.lo) / (yt.hi - yt.lo)) * ph;
     chart.X = X; chart.Y = Y; chart.M = M;
     const grid = mkS('g');
+    if (S.tMin < 0) {
+      grid.append(mkS('rect', { x: X(S.tMin), y: m.t, width: X(0) - X(S.tMin), height: ph }, { fill: 'var(--surface-2)' }));
+      const lab = mkS('text', { x: X(S.tMin) + 6, y: m.t + 14 }); lab.textContent = 'on the brake'; grid.append(lab);
+    }
     for (const v of yt.ticks) {
       const y = Y(v);
       grid.append(mkS('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, 'stroke-width': 1 }, { stroke: Math.abs(v) < 1e-9 ? 'var(--axis)' : 'var(--line)' }));
       const tx = mkS('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end' }); tx.textContent = M.tick(v); grid.append(tx);
     }
-    const xstep = W < 520 ? 0.5 : S.tMax > 1.6 ? 0.25 : 0.2;
-    for (let t = 0; t <= S.tMax + 1e-6; t += xstep) {
-      const x = X(t);
-      const tx = mkS('text', { x, y: H - 10, 'text-anchor': t === 0 ? 'start' : 'middle' }); tx.textContent = t === 0 ? '0 s' : t.toFixed(2).replace(/0$/, ''); grid.append(tx);
+    const xstep = W < 520 ? (span > 2.6 ? 1 : 0.5) : span > 2.4 ? 0.5 : span > 1.6 ? 0.25 : 0.2;
+    for (let t = Math.ceil(S.tMin / xstep - 1e-9) * xstep; t <= S.tMax + 1e-6; t += xstep) {
+      const x = X(t), first = t - S.tMin < 1e-6;
+      const label = Math.abs(t) < 1e-9 ? '0 s' : (t < 0 ? MINUS : '') + Math.abs(t).toFixed(2).replace(/0$/, '');
+      const tx = mkS('text', { x, y: H - 10, 'text-anchor': first ? 'start' : 'middle' }); tx.textContent = label; grid.append(tx);
       grid.append(mkS('line', { x1: x, x2: x, y1: H - m.b, y2: H - m.b + 4, 'stroke-width': 1 }, { stroke: 'var(--axis)' }));
     }
     grid.append(mkS('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, 'stroke-width': 1 }, { stroke: 'var(--axis)' }));
@@ -667,7 +731,7 @@
   function tFromEvent(e) {
     const r = $('#chart').getBoundingClientRect();
     const x = (e.clientX - r.left) * (chart.W / r.width);
-    return clamp((x - chart.m.l) / chart.els.pw * S.tMax, 0, S.tMax);
+    return clamp(S.tMin + (x - chart.m.l) / chart.els.pw * (S.tMax - S.tMin), S.tMin, S.tMax);
   }
   function onChartMove(e) {
     const t = Math.round(tFromEvent(e) / REC_DT) * REC_DT;
@@ -706,7 +770,14 @@
     const L = S.lanes;
     const t60s = L.map(l => l.sum.t60 || Infinity), best = Math.min(...t60s);
     const maxDip = Math.max(...L.map(l => l.sum.dipPct));
+    const W = S.form.weight;
+    const hookTxt = l => (l.sum.hookG == null ? 'working…' : l.sum.hookG <= 0 ? 'under 0.6 g' : l.sum.hookG >= 2.6 ? '2.6 g or more' : `${l.sum.hookG.toFixed(2)} g`);
     const rows = [
+      ...(S.staged ? [
+        ['Rear rise on the foot brake', l => signedIn(l.sum.holdRise), l => 'before the green'],
+        ['Anti-squat at the line', l => `${Math.round(l.sum.holdAs)}%`, l => 'after loading up'],
+      ] : []),
+      ['Biggest launch hit that hooks', hookTxt, l => (l.sum.hookG > 0 && l.sum.hookG < 2.6 ? `${fmtInt(l.sum.hookG * W)} lb at the tires` : `this run: ${(+S.form.launchG).toFixed(2)} g`)],
       ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => l.sum.t60 && l.sum.t60 - best < 0.0015],
       ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
       ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
@@ -751,6 +822,7 @@
   }
   function describe(l, maxDip, best) {
     const s = l.sum, out = [];
+    if (S.staged) out.push(`On the foot brake the rear comes up ${s.holdRise.toFixed(1)} in, and it reads ${Math.round(s.holdAs)}% anti-squat by the green.`);
     const squ = -s.maxSqu, rise = s.maxRise;
     if (squ > 0.5 && squ > rise) out.push(`The rear squats ${squ.toFixed(1)} in and the nose pitches up.`);
     else if (rise > 0.5) out.push(`The bars lift the body ${rise.toFixed(1)} in off the axle.`);
@@ -763,6 +835,12 @@
     else out.push('The front tires stay on the track.');
     if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load, the biggest swing of the four. On a marginal track that swing is where tire shake starts.`);
     if (s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
+    if (s.hookG != null && s.hookG > 0 && s.hookG < 2.6) {
+      const g = +S.form.launchG;
+      out.push(s.hookG >= g
+        ? `It would still hook with up to ${s.hookG.toFixed(2)} g of hit; this run uses ${g.toFixed(2)} g.`
+        : `To hook it needs the hit at ${s.hookG.toFixed(2)} g or less; this run uses ${g.toFixed(2)} g.`);
+    }
     return out.join(' ');
   }
 
@@ -775,23 +853,32 @@
       S.lanes.forEach((l, i) => { drawLane(l, samples[i], camX); updateHead(l, samples[i]); });
     }
     $('#scrubber').value = S.t.toFixed(3);
-    $('#clock').textContent = `${S.t.toFixed(3)} s`;
+    $('#clock').textContent = `${S.t < -0.0005 ? MINUS : ''}${Math.abs(S.t).toFixed(3)} s`;
+    treeFromTime();
     updatePlayhead();
   }
   function setPlaying(v) {
     S.playing = v;
-    if (v && S.t >= S.tMax - 1e-6) S.t = 0;
+    if (v && S.t >= S.tMax - 1e-6) S.t = S.tMin;
     $('#pp-text').textContent = v ? 'Pause' : 'Play';
     $('#playpause').setAttribute('aria-label', v ? 'Pause' : 'Play');
     $('#pp-icon').setAttribute('d', v ? 'M3 1.5h3v11H3zM8 1.5h3v11H8z' : 'M3 1.5v11l9-5.5z');
   }
   function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* no haptics */ } }
   function bulbs(which, on) { $$(`.bulb[data-b="${which}"]`).forEach(b => b.classList.toggle('on', on)); }
-  function clearTree() { S.timers.forEach(clearTimeout); S.timers = []; ['s1', 's2', 'a', 'g'].forEach(b => bulbs(b, false)); }
+  function clearTree() { S.timers.forEach(clearTimeout); S.timers = []; if (!S.staged) ['s1', 's2', 'a', 'g'].forEach(b => bulbs(b, false)); }
+  // Staged on the foot brake, the tree runs on simulation time: stage bulbs while the car loads,
+  // a 0.4 s pro-tree amber, green at t = 0.
+  function treeFromTime() {
+    if (!S.staged) return;
+    const t = S.t;
+    const stage = t < 0.6, amber = t >= -0.4 && t < 0, green = t >= 0 && t < 0.6;
+    bulbs('s1', stage); bulbs('s2', stage); bulbs('a', amber); bulbs('g', green);
+  }
   function launch() {
-    clearTree(); setPlaying(false); S.t = 0; S.dirty = true;
+    clearTree(); setPlaying(false); S.t = S.tMin; S.dirty = true;
     if (S.view !== 'launch' && phoneMQ.matches) setView('launch');
-    if (reduceMotion) { setPlaying(true); return; }
+    if (S.staged || reduceMotion) { setPlaying(true); return; }
     bulbs('s1', true); bulbs('s2', true);
     S.timers.push(setTimeout(() => bulbs('a', true), 450));
     S.timers.push(setTimeout(() => { bulbs('a', false); bulbs('g', true); buzz(30); setPlaying(true); }, 850));
@@ -801,7 +888,10 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
     if (S.playing) {
-      S.t += dt * S.speed;
+      const before = S.t;
+      // loading up on the brake plays in real time so the wait stays short
+      S.t += dt * (S.t < 0 ? Math.max(S.speed, 1) : S.speed);
+      if (before < 0 && S.t >= 0) buzz(30);
       if (S.t >= S.tMax) { S.t = S.tMax; setPlaying(false); }
       S.dirty = true;
     }
@@ -903,7 +993,7 @@
   function wire() {
     $('#launch').addEventListener('click', launch);
     $('#playpause').addEventListener('click', () => { clearTree(); setPlaying(!S.playing); });
-    $('#scrubber').addEventListener('input', e => { clearTree(); setPlaying(false); S.t = clamp(+e.target.value, 0, S.tMax); S.dirty = true; });
+    $('#scrubber').addEventListener('input', e => { clearTree(); setPlaying(false); S.t = clamp(+e.target.value, S.tMin, S.tMax); S.dirty = true; });
     const seg = (id, key, after) => $$(`#${id} button`).forEach(b => b.addEventListener('click', () => {
       S[key] = +b.dataset.v; $$(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x === b))); S.dirty = true; save(); after && after();
     }));
@@ -915,13 +1005,15 @@
     let deb = null;
     const onForm = () => {
       $('#launchG-out').textContent = `${(+$('#launchG').value).toFixed(2)} g`;
+      syncStagingFields(readForm());
       clearTimeout(deb); deb = setTimeout(() => { S.form = readForm(); updateChip(); save(); simulate(); }, 180);
     };
     $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });
     $('#setup').addEventListener('submit', e => e.preventDefault());
     $('#preset').addEventListener('change', () => {
-      const pr = PRESETS[$('#preset').value];
-      for (const k in pr) $('#' + k).value = pr[k];
+      const key = $('#preset').value, pr = PRESETS[key];
+      const f = { ...readForm(), ...JSON.parse(JSON.stringify(pr)), preset: key };
+      writeForm(f);
       onForm();
     });
     $('#reset').addEventListener('click', () => { S.form = JSON.parse(JSON.stringify(FORM_DEFAULTS)); writeForm(S.form); updateChip(); save(); simulate(); });
@@ -963,7 +1055,7 @@
     sizeLanes();
     simulate(true);
     worker = makeWorker();
-    if (data && typeof data.t === 'number') S.t = clamp(data.t, 0, S.tMax);
+    if (data && typeof data.t === 'number') S.t = clamp(data.t, S.tMin, S.tMax);
     else {
       const l4 = S.lanes[3].sum;
       S.t = l4.maxLift > 0.1 ? clamp(Math.round(l4.maxLiftT / REC_DT) * REC_DT, 0.3, 0.6) : 0.42;

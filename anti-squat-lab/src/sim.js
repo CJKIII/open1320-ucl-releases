@@ -87,11 +87,16 @@ function simFactory() {
   function run(p, asPct, opts = {}) {
     const m = build(p, asPct);
     const dt = 5e-5, tEnd = opts.tEnd || 2.6, recEvery = 0.002;
+    // Optional foot-brake staging: from -holdT to 0 the front brakes hold the car while the rear
+    // tires push with preloadLb (whatever gets past the rear brakes). Zero front anti-dive assumed.
+    const Fpre = Math.max(0, opts.preloadLb || 0) * LBF;
+    const holdT = Fpre > 0 ? (opts.holdT || 2.0) : 0, holdRamp = Math.min(0.9, holdT * 0.45);
+    let hold = null;
     let kap = 0;
-    let t = 0, x = 0, v = 0, z = 0, zd = 0, th = 0, thd = 0, zf = 0, zfd = 0, zr = 0, zrd = 0, w = 0, wAng = 0;
+    let t = -holdT, x = 0, v = 0, z = 0, zd = 0, th = 0, thd = 0, zf = 0, zfd = 0, zr = 0, zrd = 0, w = 0, wAng = 0;
     let ax = 0;
     const rec = [];
-    let nextRec = 0, t60 = null, t30 = null;
+    let nextRec = -holdT, t60 = null, t30 = null;
     const vmin = 1.0;
     while (t <= tEnd + 1e-9) {
       // stations
@@ -110,15 +115,22 @@ function simFactory() {
       const Nf = df > 0 ? Math.max(0, m.ktf * df - m.ctf * zfd) : 0;
       const Nr = dr > 0 ? Math.max(0, m.ktr * dr - m.ctr * zrd) : 0;
       // drive
-      const tr = m.p.rampT || 0.07, ramp = t < tr ? (t / tr) * (t / tr) * (3 - 2 * t / tr) : 1;
+      const tr = m.p.rampT || 0.07, ramp = t < 0 ? 0 : t < tr ? (t / tr) * (t / tr) * (3 - 2 * t / tr) : 1;
       const wv = w * m.Rr, conv = Math.max(m.coupleRatio, 1 - (1 - m.coupleRatio) * wv / m.coupleV);
-      const Tw = ramp * Math.min(m.F0 * m.Rr * conv, m.P / Math.max(w, 1));
+      let Tw;
+      if (t < 0) { const u = Math.min(1, (t + holdT) / holdRamp); Tw = Fpre * m.Rr * u * u * (3 - 2 * u); }
+      else {
+        const full = Math.min(m.F0 * m.Rr * conv, m.P / Math.max(w, 1));
+        Tw = Fpre * m.Rr + (full - Fpre * m.Rr) * ramp;
+      }
       const slip = kap;
       const kapd = ((w * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
       let Fx = muCurve(m, slip, Nr) * Nr + m.cTire * (Nr / m.Wr) * m.sigma * kapd;
       const Fcap = 1.05 * m.mup * Nr; if (Fx > Fcap) Fx = Fcap; if (Fx < -Fcap) Fx = -Fcap;
       const Froll = 0.012 * (Nf + Nr) * (v > 0.01 ? 1 : 0), Faero = 0.5 * 1.2 * 0.8 * v * v;
       ax = (Fx - Froll - Faero) / m.M;
+      let Fbrake = 0; // front tires holding the car back while staged
+      if (t < 0) { Fbrake = Fx - Froll - Faero; ax = 0; }
       if (v <= 0 && ax < 0) ax = 0;
       const geo = geometry(m, z, th, zr);
       const Flx = Fx - m.mur * ax, Fly = Flx * geo.tanPhi;
@@ -129,11 +141,13 @@ function simFactory() {
       let Mb = pf[2] * Ff + pr[2] * Fr;
       Mb += (geo.ic.x - m.xs) * Fly - (geo.ic.y - cgY) * Flx;
       Mb += (pf[1] - cgY) * Ffront;
+      Mb -= cgY * Fbrake; // braking force at the front tire patch (ground level)
       const zdd = Fbody / m.ms, thdd = Mb / m.I;
       const zfdd = (Nf - Ff - m.muf * G) / m.muf;
       const zrdd = (Nr - Fr - Fly - m.mur * G) / m.mur;
       const wd = (Tw - Fx * m.Rr) / m.J;
 
+      if (t < 0) hold = { sr: sr / IN, sf: sf / IN, as: geo.tanPhi * m.L / m.h0 * 100, Nr: Nr / LBF, Nf: Nf / LBF, Fx: Fx / LBF };
       if (t >= nextRec - 1e-12) {
         rec.push({
           t, x: x / FT, v: v / FT, ax: ax / G, z: z / IN, th, zf: zf / IN, zr: zr / IN,
@@ -157,10 +171,27 @@ function simFactory() {
       if (t60 === null && x >= 60 * FT) t60 = t;
       if (x >= (opts.stopFt || 80) * FT) break;
     }
-    return { m, rec, t60, t30 };
+    return { m, rec, t60, t30, hold };
   }
 
-  return { run, build, bodyPt, geometry, IN, FT };
+  // Seconds of wheelspin (slip over 20%) in the first second after the green.
+  function spinTime(rec) {
+    let sp = 0;
+    for (const r of rec) { if (r.t > 1.0) break; if (r.t >= 0 && r.slip > 0.2) sp += 0.002; }
+    return sp;
+  }
+  // Largest launch hit (in g) this setup takes without spinning. Bisection on launchG.
+  function hookLimit(p, asPct, opts) {
+    const o = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400 });
+    const hooks = g => spinTime(run(Object.assign({}, p, { launchG: g }), asPct, o).rec) < 0.05;
+    let lo = 0.6, hi = 2.6;
+    if (hooks(hi)) return hi;
+    if (!hooks(lo)) return 0;
+    for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (hooks(mid)) lo = mid; else hi = mid; }
+    return lo;
+  }
+
+  return { run, build, bodyPt, geometry, spinTime, hookLimit, IN, FT };
 }
 const SIM = simFactory();
 if (typeof module !== 'undefined') module.exports = SIM;

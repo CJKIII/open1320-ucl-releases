@@ -127,7 +127,7 @@ button { font-family: inherit; }
 .phone-only { display: none !important; }
 
 /* Masthead */
-.masthead { display: grid; gap: 10px; }
+.masthead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .masthead h1 { font-size: var(--step-3); font-weight: 700; text-transform: uppercase; letter-spacing: 0.005em; }
 .masthead .dek { max-width: 68ch; color: var(--ink-2); font-size: 1rem; }
 .masthead .dek strong { color: var(--ink); font-weight: 600; }
@@ -386,7 +386,7 @@ legend { padding: 0; margin-bottom: 2px; }
       <h1>Mustang Anti-Squat Lab</h1>
       <p class="dek">Four copies of the same Mustang leave the line together. The only thing that changes is rear anti-squat:
         <strong id="dek-as">27%, 100%, 120% and 160%</strong>.
-        Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number comes from the physics model running on this page, so change the car in the setup sheet and the run updates.</p>
+        Off the foot brake they load up first, then launch. Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number comes from the physics model running on this page, so change the car in the setup sheet and the run updates.</p>
     </div>
   </header>
 
@@ -476,7 +476,7 @@ legend { padding: 0; margin-bottom: 2px; }
       <div class="card-head">
         <div class="card-title">
           <h2 id="setup-h">Setup sheet</h2>
-          <p>Starts from Fox-body numbers on drag radials and a prepped track. Put in your own car and the four lanes re-run as you type. Your setup is saved on this device.</p>
+          <p>Starts from your 2004 Mustang: iron 6.0 LQ4 with a 7875 turbo, 4L80E, 3.73 gears, tubular front end, 10-gallon cell and 150 lb rear coilovers. Weight and balance are estimates from that parts list, so put in scale weights when you have them. The lanes re-run as you type, and your setup is saved on this device.</p>
         </div>
       </div>
       <form id="setup" class="setup-grid" autocomplete="off">
@@ -484,6 +484,7 @@ legend { padding: 0; margin-bottom: 2px; }
           <legend class="label">Car</legend>
           <div class="field"><label for="preset">Body</label>
             <select id="preset">
+              <option value="mine">My 2004 Mustang, LQ4 turbo</option>
               <option value="fox">Fox body (1979–93)</option>
               <option value="sn95">SN95 / New Edge (1994–04)</option>
               <option value="s197">S197 (2005–14)</option>
@@ -496,6 +497,13 @@ legend { padding: 0; margin-bottom: 2px; }
         </fieldset>
         <fieldset>
           <legend class="label">Launch</legend>
+          <div class="field"><label for="launchMode">Launch from</label>
+            <select id="launchMode">
+              <option value="foot">Foot brake, the car loads up first</option>
+              <option value="none">Transbrake or no preload</option>
+            </select></div>
+          <div class="field"><label for="preloadLb">Push held on the brake <output>lb</output></label><input type="number" inputmode="numeric" id="preloadLb" min="0" max="4000" step="50">
+            <p class="note" id="preload-note"></p></div>
           <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
           <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
           <div class="field"><label for="track">Track</label>
@@ -521,7 +529,12 @@ legend { padding: 0; margin-bottom: 2px; }
               <option value="medium">Street, even valving</option>
             </select></div>
           <div class="field"><label for="frontExt">Front travel to top-out <output>in</output></label><input type="number" inputmode="decimal" id="frontExt" min="1" max="8" step="0.25"></div>
-          <div class="field"><label for="rearRate">Rear spring rate, both sides <output>lb/in</output></label><input type="number" inputmode="numeric" id="rearRate" min="100" max="900" step="10"></div>
+          <div class="field"><label for="rearSpring">Rear springs, each <output>lb/in</output></label><input type="number" inputmode="numeric" id="rearSpring" min="50" max="600" step="5"></div>
+          <div class="field"><label for="rearMount">Rear springs sit</label>
+            <select id="rearMount">
+              <option value="axle">On the axle (coilovers)</option>
+              <option value="arm">In the stock pocket on the lower arms</option>
+            </select></div>
           <div class="field"><label for="icLen">IC length ahead of the axle <output>in</output></label><input type="number" inputmode="numeric" id="icLen" min="25" max="120" step="1"></div>
         </fieldset>
         <fieldset>
@@ -532,7 +545,7 @@ legend { padding: 0; margin-bottom: 2px; }
       </form>
       <div class="setup-foot">
         <span id="sim-status" role="status">Model ready.</span>
-        <button class="btn" type="button" id="reset">Reset to Fox defaults</button>
+        <button class="btn" type="button" id="reset">Reset to my car</button>
       </div>
     </section>
 
@@ -551,6 +564,7 @@ legend { padding: 0; margin-bottom: 2px; }
             <li><strong>IC on the line:</strong> 100%. The bars carry the whole transfer. The rear neither squats nor rises.</li>
             <li><strong>IC above the line:</strong> over 100%. The bars push the body up off the axle (separation) and drive the tire into the track right away. That is the hit.</li>
             <li><strong>Front tires leave the ground</strong> when the front shocks top out and the front still has upward speed. More hook means more g, and more g means more lift.</li>
+            <li><strong>On the foot brake</strong> the rear tires push against the front brakes while the car sits still. Nothing accelerates, so no weight moves and the rear doesn't squat. The bars turn that push into lift, so the rear rises by push × anti-squat × CG height ÷ wheelbase ÷ rear spring rate, and the travel it uses is gone before the green.</li>
             <li><strong>Live anti-squat</strong> is not fixed. As the rear separates, the bars swing and the IC climbs, so a 160% car reads higher mid-launch. A squatting car loses anti-squat as it goes down.</li>
           </ul>
         </div>
@@ -559,7 +573,8 @@ legend { padding: 0; margin-bottom: 2px; }
           <ul>
             <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
             <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
-            <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds.</li>
+            <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds. Off the foot brake, it starts from the push already held at the line.</li>
+            <li>Foot-brake staging: the push held at the line is the part your rear brakes don't absorb, capped at what the front tires can hold (90% of front weight). Front anti-dive is taken as zero, so the front stays put on the brake. Measure your real rear lift on the brake and adjust the push until the lane matches it.</li>
             <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
             <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
             <li>Fonts: Barlow Condensed and IBM Plex, SIL Open Font License 1.1.</li>
