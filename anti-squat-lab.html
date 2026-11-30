@@ -208,6 +208,13 @@ button { font-family: inherit; }
 .ro span:first-child { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .ro span:last-child { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lane canvas { display: block; width: 100%; }
+/* 1/8 and 1/4 time slip: one fixed line under the readouts */
+.lane-et { flex: 1 1 100%; display: flex; gap: 4px 22px; overflow: hidden; white-space: nowrap; }
+.lane-et span { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+.lane-et small { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; color: var(--ink-3); }
+.lane-et b { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; }
+.lane-et .best b { color: var(--good); }
+.lane-et .best small::after { content: ' best'; text-transform: uppercase; }
 .lane-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--ink-3); font-size: var(--step--1); }
 .legend-geo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: var(--step--1); color: var(--ink-2); }
 .legend-geo span { display: inline-flex; align-items: center; gap: 6px; }
@@ -367,6 +374,9 @@ legend { padding: 0; margin-bottom: 2px; }
   .ro span:first-child { font-size: 0.6rem; }
   .ro span:last-child { font-size: 0.8rem; }
   .ro.ro-x { display: none; }
+  .lane-et { gap: 2px 14px; }
+  .lane-et small { font-size: 0.6rem; }
+  .lane-et b { font-size: 0.8rem; }
   .card { padding: 14px; gap: 12px; border-radius: 12px; }
   .setup-foot { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px); }
   .setup-foot-btns { width: 100%; flex-wrap: nowrap; }
@@ -546,7 +556,6 @@ legend { padding: 0; margin-bottom: 2px; }
           <div class="field"><label for="preloadLb">Push held on the brake <output>lb</output></label><input type="number" inputmode="numeric" id="preloadLb" min="0" max="4000" step="50">
             <p class="note" id="preload-note"></p></div>
           <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
-          <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
           <div class="field"><label for="track">Track</label>
             <select id="track">
               <option value="2.2">Sticky prep, drag radials</option>
@@ -555,6 +564,19 @@ legend { padding: 0; margin-bottom: 2px; }
               <option value="1.2">Street, no prep</option>
             </select></div>
           <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" inputmode="decimal" id="rearTireDia" min="24" max="34" step="0.5"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Engine and gearing</legend>
+          <div class="field"><label for="rwhp">Peak rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
+          <div class="field"><label for="peakRpm">Rpm at peak power <output>rpm</output></label><input type="number" inputmode="numeric" id="peakRpm" min="3000" max="9000" step="100"></div>
+          <div class="field"><label for="shiftRpm">Shift at <output>rpm</output></label><input type="number" inputmode="numeric" id="shiftRpm" min="3000" max="9500" step="100"></div>
+          <div class="field"><label for="gears">Trans gear ratios, first to top</label><input type="text" inputmode="decimal" id="gears" spellcheck="false" placeholder="2.48, 1.48, 1.00, 0.75">
+            <p class="note">Commas between gears. 4L80E 2.48, 1.48, 1.00, 0.75. TH400 2.48, 1.48, 1.00. Powerglide 1.76, 1.00.</p></div>
+          <div class="field"><label for="rearGear">Rear gear <output>:1</output></label><input type="number" inputmode="decimal" id="rearGear" min="2.5" max="6.5" step="0.01"></div>
+          <div class="field"><label for="stall">Converter stall <output>rpm</output></label><input type="number" inputmode="numeric" id="stall" min="1500" max="7000" step="100"></div>
+          <div class="field"><label for="cd">Drag coefficient <output>Cd</output></label><input type="number" inputmode="decimal" id="cd" min="0.2" max="0.7" step="0.01"></div>
+          <div class="field"><label for="area">Frontal area <output>sq ft</output></label><input type="number" inputmode="decimal" id="area" min="15" max="30" step="0.5"></div>
+          <p class="note">The launch hit sets the drive for the first half second. Then boost and the converter come up, and this engine curve and these gears carry the car through the 1/8 and 1/4. ET is from the green, with no reaction time.</p>
         </fieldset>
         <fieldset>
           <legend class="label">Suspension</legend>
@@ -726,6 +748,10 @@ function simFactory() {
       kStop: 25000 * LBF_IN, cStop: 120 * LBF / IN,
       la, lb, ua, ub, icx, icy, tan0,
       J: p.wheelInertia, F0: p.launchG * W, P: p.rwhp * 745.7,
+      // drivetrain for the full pass: rwhp is at the wheels, so no extra driveline loss
+      gears: Array.isArray(p.gears) && p.gears.length ? p.gears : [2.48, 1.48, 1.0, 0.75],
+      fg: p.rearGear || 3.73, stall: p.stall || 3500, rpk: p.peakRpm || 6000, rshift: p.shiftRpm || 6300,
+      cdA: (p.cd == null ? 0.38 : p.cd) * (p.area == null ? 22 : p.area) * 0.09290304,
       coupleRatio: p.coupleRatio, coupleV: p.coupleMph * 0.44704,
       sigma: (p.relax || 0.3), cTire: p.cTire == null ? 6000 : p.cTire, decay: p.decay || 0.25,
       mup: p.mu, slideRatio: p.slideRatio, sp: p.peakSlip,
@@ -770,9 +796,19 @@ function simFactory() {
     return { LA, LB, UA, UB, ic, tanPhi };
   }
 
+  // Wheel power against engine rpm, from the peak: P = Ppk (x + x^2 - x^3), x = rpm / peak rpm.
+  // That's the usual gas-engine shape: torque peaks below the power peak and falls off past it.
+  const powerShape = x => Math.max(0.05, x + x * x - x * x * x);
+  const SHIFT_T = 0.16; // s of torque dip while the trans changes gear
+  const CONV_SLIP = 0.03; // converter slip once it's coupled
+  const MARKS = [60, 330, 594, 660, 1000, 1254, 1320]; // ft; 594-660 and 1254-1320 are the mph traps
+
   function run(p, spec, opts = {}) {
     const m = build(p, spec);
-    const dt = 5e-5, tEnd = opts.tEnd || 2.6, recEvery = 0.002;
+    const tEnd = opts.tEnd || 2.6, recEvery = 0.002, stopFt = opts.stopFt || 80;
+    const pass = !!opts.pass; // keep going to 1,320 ft after the detailed launch record
+    let gear = 0, shiftT = -9, rpm = m.stall;
+    const cross = {}, trace = []; let mi = 0, nextTrace = 0, xPrev = 0, tPrev = 0;
     // Optional foot-brake staging: from -holdT to 0 the front brakes hold the car while the rear
     // tires push with preloadLb (whatever gets past the rear brakes). Zero front anti-dive assumed.
     const Fpre = Math.max(0, opts.preloadLb || 0) * LBF;
@@ -784,7 +820,10 @@ function simFactory() {
     const rec = [];
     let nextRec = -holdT, t60 = null, t30 = null;
     const vmin = 1.0;
-    while (t <= tEnd + 1e-9) {
+    while (t <= tEnd + 1e-9 || (pass && x < 1320 * FT && t < 40)) {
+      // fine steps through the launch, coarser once the detailed record is done
+      const detail = t <= tEnd + 1e-9 && x < stopFt * FT;
+      const dt = detail ? 5e-5 : 2e-4;
       // stations
       const pf = bodyPt(m, m.L, m.yf0, z, th), pr = bodyPt(m, 0, m.yr0, z, th);
       const sf = (pf[1] - m.yf0) - zf, sr = (pr[1] - m.yr0) - zr;
@@ -803,17 +842,27 @@ function simFactory() {
       // drive
       const tr = m.p.rampT || 0.07, ramp = t < 0 ? 0 : t < tr ? (t / tr) * (t / tr) * (3 - 2 * t / tr) : 1;
       const wv = w * m.Rr, conv = Math.max(m.coupleRatio, 1 - (1 - m.coupleRatio) * wv / m.coupleV);
+      // engine: rpm from the wheel speed through the gears, held up at stall by the converter
+      const gr = m.gears[gear] * m.fg, drv = w * gr * 9.5492966;
+      rpm = Math.max(m.stall, drv / (1 - CONV_SLIP));
+      const conR = drv / rpm, torqueRatio = 1 + Math.max(0, 1 - conR / 0.9); // 2:1 at stall
+      const Pw = rpm > m.rshift + 250 ? 0 : m.P * powerShape(rpm / m.rpk); // rev limiter
+      let TwEng = Pw / (rpm * 0.10471976) * torqueRatio * gr;
+      if (t - shiftT < SHIFT_T) TwEng *= 1 - 0.7 * Math.sin(Math.PI * (t - shiftT) / SHIFT_T);
       let Tw;
       if (t < 0) { const u = Math.min(1, (t + holdT) / holdRamp); Tw = Fpre * m.Rr * u * u * (3 - 2 * u); }
       else {
-        const full = Math.min(m.F0 * m.Rr * conv, m.P / Math.max(w, 1));
+        // The launch hit sets the drive through the hit; the full engine curve comes in over
+        // 0.6-1.6 s as boost and the converter come up.
+        const hit = m.F0 * m.Rr * conv, u = clamp01((t - 0.6) / 1.0), s = u * u * (3 - 2 * u);
+        const full = Math.min(TwEng, hit + Math.max(0, TwEng - hit) * s);
         Tw = Fpre * m.Rr + (full - Fpre * m.Rr) * ramp;
       }
       const slip = kap;
       const kapd = ((w * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
       let Fx = muCurve(m, slip, Nr) * Nr + m.cTire * (Nr / m.Wr) * m.sigma * kapd;
       const Fcap = 1.05 * m.mup * Nr; if (Fx > Fcap) Fx = Fcap; if (Fx < -Fcap) Fx = -Fcap;
-      const Froll = 0.012 * (Nf + Nr) * (v > 0.01 ? 1 : 0), Faero = 0.5 * 1.2 * 0.8 * v * v;
+      const Froll = 0.012 * (Nf + Nr) * (v > 0.01 ? 1 : 0), Faero = 0.5 * 1.2 * m.cdA * v * v;
       ax = (Fx - Froll - Faero) / m.M;
       let Fbrake = 0; // front tires holding the car back while staged
       if (t < 0) { Fbrake = Fx - Froll - Faero; ax = 0; }
@@ -834,13 +883,17 @@ function simFactory() {
       const wd = (Tw - Fx * m.Rr) / m.J;
 
       if (t < 0) hold = { sr: sr / IN, sf: sf / IN, as: geo.tanPhi * m.L / m.h0 * 100, Nr: Nr / LBF, Nf: Nf / LBF, Fx: Fx / LBF };
-      if (t >= nextRec - 1e-12) {
+      if (pass && t >= 0 && t >= nextTrace - 1e-12) {
+        trace.push({ t, x: x / FT, mph: v * 2.2369363, rpm, gear: gear + 1 });
+        nextTrace += 0.01;
+      }
+      if (detail && t >= nextRec - 1e-12) {
         rec.push({
           t, x: x / FT, v: v / FT, ax: ax / G, z: z / IN, th, zf: zf / IN, zr: zr / IN,
           sf: sf / IN, sr: sr / IN, Nf: Nf / LBF, Nr: Nr / LBF, slip, Fx: Fx / LBF, wAng,
           frontLift: Math.max(0, (zf - m.df0) / IN), as: geo.tanPhi * m.L / m.h0 * 100,
           ic: { x: geo.ic.x / IN, y: geo.ic.y / IN },
-          dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN,
+          dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN, rpm, gear: gear + 1,
         });
         nextRec += recEvery;
       }
@@ -855,9 +908,29 @@ function simFactory() {
       t += dt;
       if (t30 === null && x >= 30 * FT) t30 = t;
       if (t60 === null && x >= 60 * FT) t60 = t;
-      if (x >= (opts.stopFt || 80) * FT) break;
+      // timing marks, interpolated inside the step
+      while (mi < MARKS.length && x >= MARKS[mi] * FT) {
+        const xm = MARKS[mi] * FT;
+        cross[MARKS[mi]] = tPrev + (t - tPrev) * (xm - xPrev) / Math.max(1e-9, x - xPrev); mi++;
+      }
+      xPrev = x; tPrev = t;
+      // upshift at the shift rpm (the converter can't be past it in the last gear)
+      if (t > 0 && gear < m.gears.length - 1 && rpm >= m.rshift && t - shiftT > 0.4) { gear++; shiftT = t; }
+      if (!pass && x >= stopFt * FT) break;
     }
-    return { m, rec, t60, t30, hold };
+    return { m, rec, t60, t30, hold, slip: pass ? timeSlip(cross, trace) : null, trace: pass ? trace : null };
+  }
+  const nn = v => (v == null ? null : v);
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  // ET at each mark (s from the green, no reaction time) and trap mph over the last 66 ft.
+  function timeSlip(c, trace) {
+    const mph = (a, b) => (c[a] != null && c[b] != null ? 66 / (c[b] - c[a]) * 0.68181818 : null);
+    const top = trace.length ? trace[trace.length - 1] : null;
+    return {
+      t60: nn(c[60]), t330: nn(c[330]), t660: nn(c[660]), mph660: mph(594, 660),
+      t1000: nn(c[1000]), t1320: nn(c[1320]), mph1320: mph(1254, 1320),
+      topGear: top ? top.gear : 1, endRpm: top ? top.rpm : 0,
+    };
   }
 
   // Seconds of wheelspin (slip over 20%) in the first second after the green.
@@ -915,6 +988,8 @@ if (typeof module !== 'undefined') module.exports = SIM;
       weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, launchG: 1.75, rwhp: 800, track: '2.2', rearTireDia: 28,
       rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
       launchMode: 'foot', preloadLb: 1500, as: [27, 100, 110, 120],
+      // full pass: 4L80E, 3.73 gears, turbo LQ4 power peak and shift point, New Edge coupe aero
+      peakRpm: 5800, shiftRpm: 6300, gears: '2.48, 1.48, 1.00, 0.75', rearGear: 3.73, stall: 3500, cd: 0.38, area: 22,
     },
     fox:  { weight: 3250, wb: 100.5, cg: 20.5, frontPct: 56 },
     sn95: { weight: 3450, wb: 101.3, cg: 20.5, frontPct: 57 },
@@ -953,7 +1028,10 @@ if (typeof module !== 'undefined') module.exports = SIM;
     decay: 0.25, rampT: 0.07, cTire: 9000, relax: 0.3, rearCompZeta: 0.35,
   };
   const FRONT_SHOCKS = { loose: { ext: 0.12, comp: 0.7 }, medium: { ext: 0.3, comp: 0.5 } };
-  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb'];
+  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb',
+    'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area'];
+  // "2.48, 1.48, 1.00, 0.75" -> [2.48, 1.48, 1, 0.75]; anything unreadable is dropped
+  const parseGears = txt => String(txt || '').split(/[\s,;\/]+/).map(parseFloat).filter(v => v > 0.3 && v < 8).slice(0, 8);
   const SELECT_FIELDS = ['track', 'rearShock', 'frontShock', 'rearMount', 'launchMode'];
 
   const S = {
@@ -992,12 +1070,13 @@ if (typeof module !== 'undefined') module.exports = SIM;
       ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, launchG: f.launchG, rwhp: f.rwhp,
       mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: +f.rearShock, frontExtZeta: fs.ext, frontCompZeta: fs.comp,
       frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
+      gears: parseGears(f.gears), rearGear: f.rearGear, stall: f.stall, peakRpm: f.peakRpm, shiftRpm: f.shiftRpm, cd: f.cd, area: f.area,
     };
   }
   const frontHoldLimit = f => f.weight * f.frontPct / 100 * FRONT_GRIP;
   function simOpts(f) {
     const foot = f.launchMode === 'foot';
-    return { tEnd: 2.8, stopFt: 90, preloadLb: foot ? Math.min(f.preloadLb, frontHoldLimit(f)) : 0, holdT: 2.0 };
+    return { tEnd: 2.8, stopFt: 90, preloadLb: foot ? Math.min(f.preloadLb, frontHoldLimit(f)) : 0, holdT: 2.0, pass: true };
   }
   // One block per lane: a switch between a plain anti-squat % and the lane's own bar layout.
   function buildAsInputs() {
@@ -1063,6 +1142,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
     $('#preset').value = f.preset;
     for (const k of NUM_FIELDS) $('#' + k).value = f[k];
     for (const k of SELECT_FIELDS) $('#' + k).value = f[k];
+    $('#gears').value = f.gears;
     f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
     f.bars.forEach((b, i) => { for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = b[k]; });
     $('#launchG-out').textContent = `${(+f.launchG).toFixed(2)} g`;
@@ -1086,6 +1166,8 @@ if (typeof module !== 'undefined') module.exports = SIM;
       if (Number.isFinite(v)) f[k] = clamp(v, +el.min, +el.max);
     }
     for (const k of SELECT_FIELDS) f[k] = $('#' + k).value;
+    const gs = parseGears($('#gears').value);
+    if (gs.length) f.gears = gs.map(g => g.toFixed(2)).join(', ');
     for (let i = 0; i < MAX_LANES; i++) {
       const el = $(`#as${i}`), v = parseFloat(el.value);
       if (Number.isFinite(v)) f.as[i] = clamp(v, 0, 300);
@@ -1098,8 +1180,11 @@ if (typeof module !== 'undefined') module.exports = SIM;
   }
 
   // ------------------------------------------------------------ body drawing data
+  // Side profile of a 1999-04 New Edge Mustang coupe, inches: X forward from the rear axle on a
+  // 101.3 in wheelbase (stretched to the car's own wheelbase between the axles), y up from the ground.
+  // 183.2 in long, about 37.5 in behind the rear axle and 44.4 in ahead of the front one.
   function bodyShapes(L, yr0, yf0, Rr, Rf) {
-    const FWB = 100.5;
+    const FWB = 101.3;
     const mx = X => (X < 0 ? X : X > FWB ? L + (X - FWB) : X * L / FWB);
     const pts = [];
     const P = (X, y) => pts.push([mx(X), y]);
@@ -1116,31 +1201,37 @@ if (typeof module !== 'undefined') module.exports = SIM;
       for (const p of ap) wells.lineTo(p[0], p[1]);
       wells.closePath();
     };
-    P(-41.5, 11.2); P(-28, 10.2);
-    arch(0, yr0, Rr + 2.2, 10.0);
-    P(30, 8.7); P(60, 8.6);
-    arch(L, yf0, Rf + 2.3, 8.6);
-    [[122, 8.5], [131, 8.1], [137.5, 9.6], [139.2, 13.5], [139.4, 18.5], [138.4, 22.6], [135.5, 25.6], [129, 28.4],
-     [112, 31.2], [90, 33.6], [70.5, 35.3], [66.5, 36.2], [57, 41.6], [49, 46.4], [41.5, 50.2], [37, 51.1], [33, 51.6],
-     [25, 52.0], [18, 52.1], [11, 51.9], [6, 51.4], [1, 50.5], [-4, 49.2], [-11, 46.8], [-18, 44.2], [-24, 42.0],
-     [-30, 40.0], [-35.5, 39.3], [-37.6, 40.4], [-40.3, 39.9], [-41.9, 36.8], [-42.7, 31.5], [-43.0, 24.0],
-     [-43.2, 18.5], [-42.6, 13.5]].forEach(([x, y]) => P(x, y));
+    P(-36.8, 12.0); P(-30, 10.6);
+    arch(0, yr0, Rr + 2.0, 10.4);
+    P(30, 8.4); P(64, 8.3);
+    arch(L, yf0, Rf + 2.4, 8.3);
+    // nose, hood, windshield, roof, fastback glass, deck, spoiler, tail
+    [[122, 8.6], [134, 8.0], [141, 8.8], [144.6, 11.5], [145.6, 15.5], [145.5, 19.5], [144.6, 22.5], [143.6, 24.3],
+     [141.6, 27.4], [136, 28.6], [124, 30.4], [108, 32.6], [92, 34.5], [78, 35.6], [70.5, 36.4],
+     [60, 41.6], [50, 46.4], [43, 49.8], [38, 51.6], [30, 52.6], [20, 53.0], [11, 52.8], [4, 52.0], [-1, 50.9],
+     [-8, 48.4], [-15, 45.4], [-20, 43.2], [-24, 42.3], [-30, 41.6], [-31.5, 42.6], [-33.2, 44.0], [-36.2, 44.1],
+     [-37.0, 43.2], [-36.4, 41.8], [-37.3, 40.8], [-37.8, 36.0], [-38.0, 28.0], [-37.8, 20.0], [-37.4, 15.0]].forEach(([x, y]) => P(x, y));
     const outline = new Path2D();
     outline.moveTo(pts[0][0], pts[0][1]);
     for (const p of pts) outline.lineTo(p[0], p[1]);
     outline.closePath();
     const poly = arr => { const p = new Path2D(); arr.forEach(([x, y], i) => (i ? p.lineTo(mx(x), y) : p.moveTo(mx(x), y))); p.closePath(); return p; };
-    const glass = poly([[64.3, 37.3], [56.5, 41.4], [48.3, 45.5], [41.4, 49.0], [33, 50.4], [18, 50.8], [6, 50.2], [-4, 48.1],
-      [-17.0, 43.5], [-12.5, 40.6], [6, 38.8], [30, 38.4], [55, 38.0]]);
-    const head = poly([[138.4, 22.6], [135.5, 25.6], [131.2, 26.9], [131.6, 23.2]]);
-    const tail = poly([[-42.7, 31.5], [-43.0, 24.6], [-41.3, 24.8], [-41.0, 31.2]]);
-    const mirror = poly([[61, 37.4], [57.5, 40.8], [55.2, 40.2], [56.8, 37.2]]);
+    // door glass and the quarter window, whose bottom edge kicks up toward the C-pillar
+    const glass = poly([[66.2, 38.3], [57, 42.7], [48.5, 46.9], [42.6, 49.6], [37, 51.0], [28, 51.8], [18, 52.0], [10, 51.6],
+      [4, 50.7], [-3.5, 48.8], [-1.5, 46.6], [6, 42.8], [14, 41.0], [30, 40.0], [48, 39.4], [62, 38.6]]);
+    const head = poly([[143.6, 24.3], [141.6, 27.4], [133.5, 28.6], [132.5, 26.6], [136.5, 24.6]]);
+    const tail = poly([[-37.8, 36.4], [-38.0, 28.6], [-36.6, 28.8], [-36.4, 36.2]]);
+    const mirror = poly([[64.5, 38.6], [61.5, 41.8], [58.2, 41.4], [59.8, 38.4]]);
+    const scoop = poly([[21.0, 30.5], [21.5, 23.5], [12, 25.5], [8.5, 28.8]]); // quarter-panel side scoop
     const lines = new Path2D();
-    lines.moveTo(mx(64.6), 36.6); lines.lineTo(mx(66.2), 9.4);
-    lines.moveTo(mx(18.6), 38.0); lines.lineTo(mx(20.2), 9.8);
-    lines.moveTo(mx(23), 31.2); lines.lineTo(mx(27.5), 31.2);
-    lines.moveTo(mx(-41), 33.2); lines.lineTo(mx(-30), 39.2);
-    return { outline, wells, glass, head, tail, mirror, lines, pillar: [[mx(17.4), 38.4], [mx(13.8), 50.8]], roundel: { x: mx(40.5), y: 25.2, r: 6.1 } };
+    lines.moveTo(mx(66), 37.4); lines.lineTo(mx(68.5), 12);    // door, front cut
+    lines.moveTo(mx(22.5), 39.8); lines.lineTo(mx(23.5), 11);  // door, rear cut
+    lines.moveTo(mx(124), 28.6); lines.lineTo(mx(23), 32.4);   // body crease
+    lines.moveTo(mx(31), 34.4); lines.lineTo(mx(36), 34.4);    // door handle
+    lines.moveTo(mx(145.2), 18.5); lines.lineTo(mx(119), 18.2); // front bumper
+    lines.moveTo(mx(-37.6), 20.2); lines.lineTo(mx(-27), 20.6); // rear bumper
+    lines.moveTo(mx(-20), 43.2); lines.lineTo(mx(-19), 40.6);   // deck lid
+    return { outline, wells, glass, head, tail, mirror, scoop, lines, pillar: [[mx(12.6), 41.0], [mx(10.6), 51.6]], roundel: { x: mx(44), y: 25.4, r: 6.1 } };
   }
   function geomInches(m) {
     const q = v => v / IN, pt = p => ({ x: q(p.x), y: q(p.y) });
@@ -1156,7 +1247,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
   function summarize(res, g) {
     const r = res.rec;
     const hold = res.hold || null;
-    const o = { t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hookG: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
+    const o = { pass: res.slip || {}, t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hookG: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
       peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
     for (const s of r) {
       if (s.t < 0) continue; // staging on the brake
@@ -1201,7 +1292,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
   const pending = new Map();
   function jobLocal(kind, p, asList, opts) {
     if (kind === 'hook') return asList.map(as => SIM.hookLimit(p, as, opts));
-    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold }; });
+    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip }; });
   }
   function makeWorker() {
     try {
@@ -1209,7 +1300,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
       const src = `const SIM=(${simFactory.toString()})();
 onmessage=function(e){var d=e.data;try{var out=d.kind==='hook'
   ?d.asList.map(function(as){return SIM.hookLimit(d.p,as,d.opts);})
-  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold};});
+  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip};});
 postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       w.addEventListener('message', e => {
@@ -1258,6 +1349,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
       l.last = {};
     });
+    fillLaneEt();
     const t60s = S.lanes.map(l => l.sum.t60).filter(Boolean);
     const lastT = Math.min(...S.lanes.map(l => l.rec[l.rec.length - 1].t));
     S.tMin = Math.round(S.lanes[0].rec[0].t / REC_DT) * REC_DT;
@@ -1272,6 +1364,20 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     updateChip(); syncStagingFields(S.draft || S.form);
     sizeLanes(); renderSlip(); renderChart(); S.dirty = true;
     findHookLimits();
+  }
+  const fmtEt = (t, mph) => (t ? `${t.toFixed(3)} @ ${mph ? mph.toFixed(1) : '–'}` : 'no finish');
+  // Each lane's 1/8 and 1/4 mile ET and trap speed; the quickest lane in each is marked when lanes differ.
+  function fillLaneEt() {
+    const best = k => Math.min(...S.lanes.map(l => l.sum.pass[k] || Infinity));
+    const b8 = best('t660'), b4 = best('t1320');
+    S.lanes.forEach(l => {
+      const ps = l.sum.pass, [e8, e4] = l.el.et;
+      e8.b.textContent = fmtEt(ps.t660, ps.mph660);
+      e4.b.textContent = fmtEt(ps.t1320, ps.mph1320);
+      e8.d.classList.toggle('best', S.lanes.length > 1 && !!ps.t660 && ps.t660 - b8 < 0.0015);
+      e4.d.classList.toggle('best', S.lanes.length > 1 && !!ps.t1320 && ps.t1320 - b4 < 0.0015);
+      l.el.et[1].d.parentNode.setAttribute('aria-label', `Eighth mile ${fmtEt(ps.t660, ps.mph660)} miles per hour, quarter mile ${fmtEt(ps.t1320, ps.mph1320)} miles per hour`);
+    });
   }
   function simulate(sync) {
     const t0 = performance.now();
@@ -1328,11 +1434,16 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
         const b = document.createElement('span'); b.textContent = '–';
         d.append(a, b); ro.append(d); vals[k] = b;
       }
-      head.append(name, pills, ro);
+      const et = document.createElement('div'); et.className = 'lane-et';
+      const etParts = ['1/8', '1/4'].map(lab => {
+        const d = document.createElement('span'); const a = document.createElement('small'); a.textContent = lab;
+        const b = document.createElement('b'); b.textContent = '–'; d.append(a, b); et.append(d); return { d, b };
+      });
+      head.append(name, pills, ro, et);
       const canvas = document.createElement('canvas');
       canvas.setAttribute('role', 'img');
       art.append(head, canvas); box.append(art);
-      return { i, el: { art, asText, asSmall: small, trac, body, vals, canvas }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {}, sum: {} };
+      return { i, el: { art, asText, asSmall: small, trac, body, vals, canvas, et: etParts }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {}, sum: {} };
     });
     // the chart legend follows the lane count
     const lg = $('#chart-legend'); lg.textContent = '';
@@ -1508,6 +1619,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     ctx.restore();
     ctx.fillStyle = C.glass; ctx.fill(g.body.glass);
     ctx.fillStyle = C.paintHi; ctx.fill(g.body.mirror);
+    ctx.fillStyle = C.trim; ctx.globalAlpha = 0.8; ctx.fill(g.body.scoop); ctx.globalAlpha = 1;
     ctx.strokeStyle = C.paint; ctx.lineWidth = 2.4; ctx.lineCap = 'butt';
     ctx.beginPath(); ctx.moveTo(...g.body.pillar[0]); ctx.lineTo(...g.body.pillar[1]); ctx.stroke();
     ctx.strokeStyle = C.trim; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(0.35, 0.9 / ppi); ctx.stroke(g.body.lines); ctx.globalAlpha = 1;
@@ -1756,6 +1868,12 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       ] : []),
       ['Biggest launch hit that hooks', hookTxt, l => (l.sum.hookG > 0 && l.sum.hookG < 2.6 ? `${fmtInt(l.sum.hookG * W)} lb at the tires` : `this run: ${(+S.form.launchG).toFixed(2)} g`)],
       ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => L.length > 1 && l.sum.t60 && l.sum.t60 - best < 0.0015],
+      ...[['330 ft', 't330'], ['1/8 mile ET', 't660', 'mph660'], ['1,000 ft', 't1000'], ['1/4 mile ET', 't1320', 'mph1320']].map(([name, k, mk]) => {
+        const bestK = Math.min(...L.map(l => l.sum.pass[k] || Infinity));
+        return [name, l => (l.sum.pass[k] ? `${l.sum.pass[k].toFixed(3)} s` : '–'),
+          mk ? (l => (l.sum.pass[mk] ? `${l.sum.pass[mk].toFixed(1)} mph` : '')) : null,
+          l => L.length > 1 && l.sum.pass[k] && l.sum.pass[k] - bestK < 0.0015];
+      }),
       ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
       ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
       ['Peak rear tire load', l => `${fmtInt(l.sum.peakNr)} lb`, l => `at ${l.sum.peakNrT.toFixed(2)} s`],
@@ -1812,6 +1930,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     else out.push('The front tires stay on the track.');
     if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On a marginal track that swing is where tire shake starts.`);
     if (S.lanes.length > 1 && s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
+    if (s.pass.t660) out.push(`It runs ${fmtEt(s.pass.t660, s.pass.mph660)} mph in the 1/8${s.pass.t1320 ? ` and ${fmtEt(s.pass.t1320, s.pass.mph1320)} mph in the 1/4` : ''}.`);
     if (s.hookG != null && s.hookG > 0 && s.hookG < 2.6) {
       const g = +S.form.launchG;
       out.push(s.hookG >= g

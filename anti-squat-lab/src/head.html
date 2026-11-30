@@ -206,6 +206,13 @@ button { font-family: inherit; }
 .ro span:first-child { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .ro span:last-child { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lane canvas { display: block; width: 100%; }
+/* 1/8 and 1/4 time slip: one fixed line under the readouts */
+.lane-et { flex: 1 1 100%; display: flex; gap: 4px 22px; overflow: hidden; white-space: nowrap; }
+.lane-et span { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+.lane-et small { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; color: var(--ink-3); }
+.lane-et b { font: 500 0.92rem/1.25 var(--font-mono); font-variant-numeric: tabular-nums; }
+.lane-et .best b { color: var(--good); }
+.lane-et .best small::after { content: ' best'; text-transform: uppercase; }
 .lane-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--ink-3); font-size: var(--step--1); }
 .legend-geo { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: var(--step--1); color: var(--ink-2); }
 .legend-geo span { display: inline-flex; align-items: center; gap: 6px; }
@@ -365,6 +372,9 @@ legend { padding: 0; margin-bottom: 2px; }
   .ro span:first-child { font-size: 0.6rem; }
   .ro span:last-child { font-size: 0.8rem; }
   .ro.ro-x { display: none; }
+  .lane-et { gap: 2px 14px; }
+  .lane-et small { font-size: 0.6rem; }
+  .lane-et b { font-size: 0.8rem; }
   .card { padding: 14px; gap: 12px; border-radius: 12px; }
   .setup-foot { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px); }
   .setup-foot-btns { width: 100%; flex-wrap: nowrap; }
@@ -544,7 +554,6 @@ legend { padding: 0; margin-bottom: 2px; }
           <div class="field"><label for="preloadLb">Push held on the brake <output>lb</output></label><input type="number" inputmode="numeric" id="preloadLb" min="0" max="4000" step="50">
             <p class="note" id="preload-note"></p></div>
           <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
-          <div class="field"><label for="rwhp">Rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
           <div class="field"><label for="track">Track</label>
             <select id="track">
               <option value="2.2">Sticky prep, drag radials</option>
@@ -553,6 +562,19 @@ legend { padding: 0; margin-bottom: 2px; }
               <option value="1.2">Street, no prep</option>
             </select></div>
           <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" inputmode="decimal" id="rearTireDia" min="24" max="34" step="0.5"></div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Engine and gearing</legend>
+          <div class="field"><label for="rwhp">Peak rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
+          <div class="field"><label for="peakRpm">Rpm at peak power <output>rpm</output></label><input type="number" inputmode="numeric" id="peakRpm" min="3000" max="9000" step="100"></div>
+          <div class="field"><label for="shiftRpm">Shift at <output>rpm</output></label><input type="number" inputmode="numeric" id="shiftRpm" min="3000" max="9500" step="100"></div>
+          <div class="field"><label for="gears">Trans gear ratios, first to top</label><input type="text" inputmode="decimal" id="gears" spellcheck="false" placeholder="2.48, 1.48, 1.00, 0.75">
+            <p class="note">Commas between gears. 4L80E 2.48, 1.48, 1.00, 0.75. TH400 2.48, 1.48, 1.00. Powerglide 1.76, 1.00.</p></div>
+          <div class="field"><label for="rearGear">Rear gear <output>:1</output></label><input type="number" inputmode="decimal" id="rearGear" min="2.5" max="6.5" step="0.01"></div>
+          <div class="field"><label for="stall">Converter stall <output>rpm</output></label><input type="number" inputmode="numeric" id="stall" min="1500" max="7000" step="100"></div>
+          <div class="field"><label for="cd">Drag coefficient <output>Cd</output></label><input type="number" inputmode="decimal" id="cd" min="0.2" max="0.7" step="0.01"></div>
+          <div class="field"><label for="area">Frontal area <output>sq ft</output></label><input type="number" inputmode="decimal" id="area" min="15" max="30" step="0.5"></div>
+          <p class="note">The launch hit sets the drive for the first half second. Then boost and the converter come up, and this engine curve and these gears carry the car through the 1/8 and 1/4. ET is from the green, with no reaction time.</p>
         </fieldset>
         <fieldset>
           <legend class="label">Suspension</legend>

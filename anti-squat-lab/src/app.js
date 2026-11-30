@@ -23,6 +23,8 @@
       weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, launchG: 1.75, rwhp: 800, track: '2.2', rearTireDia: 28,
       rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
       launchMode: 'foot', preloadLb: 1500, as: [27, 100, 110, 120],
+      // full pass: 4L80E, 3.73 gears, turbo LQ4 power peak and shift point, New Edge coupe aero
+      peakRpm: 5800, shiftRpm: 6300, gears: '2.48, 1.48, 1.00, 0.75', rearGear: 3.73, stall: 3500, cd: 0.38, area: 22,
     },
     fox:  { weight: 3250, wb: 100.5, cg: 20.5, frontPct: 56 },
     sn95: { weight: 3450, wb: 101.3, cg: 20.5, frontPct: 57 },
@@ -61,7 +63,10 @@
     decay: 0.25, rampT: 0.07, cTire: 9000, relax: 0.3, rearCompZeta: 0.35,
   };
   const FRONT_SHOCKS = { loose: { ext: 0.12, comp: 0.7 }, medium: { ext: 0.3, comp: 0.5 } };
-  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb'];
+  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb',
+    'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area'];
+  // "2.48, 1.48, 1.00, 0.75" -> [2.48, 1.48, 1, 0.75]; anything unreadable is dropped
+  const parseGears = txt => String(txt || '').split(/[\s,;\/]+/).map(parseFloat).filter(v => v > 0.3 && v < 8).slice(0, 8);
   const SELECT_FIELDS = ['track', 'rearShock', 'frontShock', 'rearMount', 'launchMode'];
 
   const S = {
@@ -100,12 +105,13 @@
       ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, launchG: f.launchG, rwhp: f.rwhp,
       mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: +f.rearShock, frontExtZeta: fs.ext, frontCompZeta: fs.comp,
       frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
+      gears: parseGears(f.gears), rearGear: f.rearGear, stall: f.stall, peakRpm: f.peakRpm, shiftRpm: f.shiftRpm, cd: f.cd, area: f.area,
     };
   }
   const frontHoldLimit = f => f.weight * f.frontPct / 100 * FRONT_GRIP;
   function simOpts(f) {
     const foot = f.launchMode === 'foot';
-    return { tEnd: 2.8, stopFt: 90, preloadLb: foot ? Math.min(f.preloadLb, frontHoldLimit(f)) : 0, holdT: 2.0 };
+    return { tEnd: 2.8, stopFt: 90, preloadLb: foot ? Math.min(f.preloadLb, frontHoldLimit(f)) : 0, holdT: 2.0, pass: true };
   }
   // One block per lane: a switch between a plain anti-squat % and the lane's own bar layout.
   function buildAsInputs() {
@@ -171,6 +177,7 @@
     $('#preset').value = f.preset;
     for (const k of NUM_FIELDS) $('#' + k).value = f[k];
     for (const k of SELECT_FIELDS) $('#' + k).value = f[k];
+    $('#gears').value = f.gears;
     f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
     f.bars.forEach((b, i) => { for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = b[k]; });
     $('#launchG-out').textContent = `${(+f.launchG).toFixed(2)} g`;
@@ -194,6 +201,8 @@
       if (Number.isFinite(v)) f[k] = clamp(v, +el.min, +el.max);
     }
     for (const k of SELECT_FIELDS) f[k] = $('#' + k).value;
+    const gs = parseGears($('#gears').value);
+    if (gs.length) f.gears = gs.map(g => g.toFixed(2)).join(', ');
     for (let i = 0; i < MAX_LANES; i++) {
       const el = $(`#as${i}`), v = parseFloat(el.value);
       if (Number.isFinite(v)) f.as[i] = clamp(v, 0, 300);
@@ -206,8 +215,11 @@
   }
 
   // ------------------------------------------------------------ body drawing data
+  // Side profile of a 1999-04 New Edge Mustang coupe, inches: X forward from the rear axle on a
+  // 101.3 in wheelbase (stretched to the car's own wheelbase between the axles), y up from the ground.
+  // 183.2 in long, about 37.5 in behind the rear axle and 44.4 in ahead of the front one.
   function bodyShapes(L, yr0, yf0, Rr, Rf) {
-    const FWB = 100.5;
+    const FWB = 101.3;
     const mx = X => (X < 0 ? X : X > FWB ? L + (X - FWB) : X * L / FWB);
     const pts = [];
     const P = (X, y) => pts.push([mx(X), y]);
@@ -224,31 +236,37 @@
       for (const p of ap) wells.lineTo(p[0], p[1]);
       wells.closePath();
     };
-    P(-41.5, 11.2); P(-28, 10.2);
-    arch(0, yr0, Rr + 2.2, 10.0);
-    P(30, 8.7); P(60, 8.6);
-    arch(L, yf0, Rf + 2.3, 8.6);
-    [[122, 8.5], [131, 8.1], [137.5, 9.6], [139.2, 13.5], [139.4, 18.5], [138.4, 22.6], [135.5, 25.6], [129, 28.4],
-     [112, 31.2], [90, 33.6], [70.5, 35.3], [66.5, 36.2], [57, 41.6], [49, 46.4], [41.5, 50.2], [37, 51.1], [33, 51.6],
-     [25, 52.0], [18, 52.1], [11, 51.9], [6, 51.4], [1, 50.5], [-4, 49.2], [-11, 46.8], [-18, 44.2], [-24, 42.0],
-     [-30, 40.0], [-35.5, 39.3], [-37.6, 40.4], [-40.3, 39.9], [-41.9, 36.8], [-42.7, 31.5], [-43.0, 24.0],
-     [-43.2, 18.5], [-42.6, 13.5]].forEach(([x, y]) => P(x, y));
+    P(-36.8, 12.0); P(-30, 10.6);
+    arch(0, yr0, Rr + 2.0, 10.4);
+    P(30, 8.4); P(64, 8.3);
+    arch(L, yf0, Rf + 2.4, 8.3);
+    // nose, hood, windshield, roof, fastback glass, deck, spoiler, tail
+    [[122, 8.6], [134, 8.0], [141, 8.8], [144.6, 11.5], [145.6, 15.5], [145.5, 19.5], [144.6, 22.5], [143.6, 24.3],
+     [141.6, 27.4], [136, 28.6], [124, 30.4], [108, 32.6], [92, 34.5], [78, 35.6], [70.5, 36.4],
+     [60, 41.6], [50, 46.4], [43, 49.8], [38, 51.6], [30, 52.6], [20, 53.0], [11, 52.8], [4, 52.0], [-1, 50.9],
+     [-8, 48.4], [-15, 45.4], [-20, 43.2], [-24, 42.3], [-30, 41.6], [-31.5, 42.6], [-33.2, 44.0], [-36.2, 44.1],
+     [-37.0, 43.2], [-36.4, 41.8], [-37.3, 40.8], [-37.8, 36.0], [-38.0, 28.0], [-37.8, 20.0], [-37.4, 15.0]].forEach(([x, y]) => P(x, y));
     const outline = new Path2D();
     outline.moveTo(pts[0][0], pts[0][1]);
     for (const p of pts) outline.lineTo(p[0], p[1]);
     outline.closePath();
     const poly = arr => { const p = new Path2D(); arr.forEach(([x, y], i) => (i ? p.lineTo(mx(x), y) : p.moveTo(mx(x), y))); p.closePath(); return p; };
-    const glass = poly([[64.3, 37.3], [56.5, 41.4], [48.3, 45.5], [41.4, 49.0], [33, 50.4], [18, 50.8], [6, 50.2], [-4, 48.1],
-      [-17.0, 43.5], [-12.5, 40.6], [6, 38.8], [30, 38.4], [55, 38.0]]);
-    const head = poly([[138.4, 22.6], [135.5, 25.6], [131.2, 26.9], [131.6, 23.2]]);
-    const tail = poly([[-42.7, 31.5], [-43.0, 24.6], [-41.3, 24.8], [-41.0, 31.2]]);
-    const mirror = poly([[61, 37.4], [57.5, 40.8], [55.2, 40.2], [56.8, 37.2]]);
+    // door glass and the quarter window, whose bottom edge kicks up toward the C-pillar
+    const glass = poly([[66.2, 38.3], [57, 42.7], [48.5, 46.9], [42.6, 49.6], [37, 51.0], [28, 51.8], [18, 52.0], [10, 51.6],
+      [4, 50.7], [-3.5, 48.8], [-1.5, 46.6], [6, 42.8], [14, 41.0], [30, 40.0], [48, 39.4], [62, 38.6]]);
+    const head = poly([[143.6, 24.3], [141.6, 27.4], [133.5, 28.6], [132.5, 26.6], [136.5, 24.6]]);
+    const tail = poly([[-37.8, 36.4], [-38.0, 28.6], [-36.6, 28.8], [-36.4, 36.2]]);
+    const mirror = poly([[64.5, 38.6], [61.5, 41.8], [58.2, 41.4], [59.8, 38.4]]);
+    const scoop = poly([[21.0, 30.5], [21.5, 23.5], [12, 25.5], [8.5, 28.8]]); // quarter-panel side scoop
     const lines = new Path2D();
-    lines.moveTo(mx(64.6), 36.6); lines.lineTo(mx(66.2), 9.4);
-    lines.moveTo(mx(18.6), 38.0); lines.lineTo(mx(20.2), 9.8);
-    lines.moveTo(mx(23), 31.2); lines.lineTo(mx(27.5), 31.2);
-    lines.moveTo(mx(-41), 33.2); lines.lineTo(mx(-30), 39.2);
-    return { outline, wells, glass, head, tail, mirror, lines, pillar: [[mx(17.4), 38.4], [mx(13.8), 50.8]], roundel: { x: mx(40.5), y: 25.2, r: 6.1 } };
+    lines.moveTo(mx(66), 37.4); lines.lineTo(mx(68.5), 12);    // door, front cut
+    lines.moveTo(mx(22.5), 39.8); lines.lineTo(mx(23.5), 11);  // door, rear cut
+    lines.moveTo(mx(124), 28.6); lines.lineTo(mx(23), 32.4);   // body crease
+    lines.moveTo(mx(31), 34.4); lines.lineTo(mx(36), 34.4);    // door handle
+    lines.moveTo(mx(145.2), 18.5); lines.lineTo(mx(119), 18.2); // front bumper
+    lines.moveTo(mx(-37.6), 20.2); lines.lineTo(mx(-27), 20.6); // rear bumper
+    lines.moveTo(mx(-20), 43.2); lines.lineTo(mx(-19), 40.6);   // deck lid
+    return { outline, wells, glass, head, tail, mirror, scoop, lines, pillar: [[mx(12.6), 41.0], [mx(10.6), 51.6]], roundel: { x: mx(44), y: 25.4, r: 6.1 } };
   }
   function geomInches(m) {
     const q = v => v / IN, pt = p => ({ x: q(p.x), y: q(p.y) });
@@ -264,7 +282,7 @@
   function summarize(res, g) {
     const r = res.rec;
     const hold = res.hold || null;
-    const o = { t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hookG: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
+    const o = { pass: res.slip || {}, t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hookG: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
       peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
     for (const s of r) {
       if (s.t < 0) continue; // staging on the brake
@@ -309,7 +327,7 @@
   const pending = new Map();
   function jobLocal(kind, p, asList, opts) {
     if (kind === 'hook') return asList.map(as => SIM.hookLimit(p, as, opts));
-    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold }; });
+    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip }; });
   }
   function makeWorker() {
     try {
@@ -317,7 +335,7 @@
       const src = `const SIM=(${simFactory.toString()})();
 onmessage=function(e){var d=e.data;try{var out=d.kind==='hook'
   ?d.asList.map(function(as){return SIM.hookLimit(d.p,as,d.opts);})
-  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold};});
+  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip};});
 postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       w.addEventListener('message', e => {
@@ -366,6 +384,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
       l.last = {};
     });
+    fillLaneEt();
     const t60s = S.lanes.map(l => l.sum.t60).filter(Boolean);
     const lastT = Math.min(...S.lanes.map(l => l.rec[l.rec.length - 1].t));
     S.tMin = Math.round(S.lanes[0].rec[0].t / REC_DT) * REC_DT;
@@ -380,6 +399,20 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     updateChip(); syncStagingFields(S.draft || S.form);
     sizeLanes(); renderSlip(); renderChart(); S.dirty = true;
     findHookLimits();
+  }
+  const fmtEt = (t, mph) => (t ? `${t.toFixed(3)} @ ${mph ? mph.toFixed(1) : '–'}` : 'no finish');
+  // Each lane's 1/8 and 1/4 mile ET and trap speed; the quickest lane in each is marked when lanes differ.
+  function fillLaneEt() {
+    const best = k => Math.min(...S.lanes.map(l => l.sum.pass[k] || Infinity));
+    const b8 = best('t660'), b4 = best('t1320');
+    S.lanes.forEach(l => {
+      const ps = l.sum.pass, [e8, e4] = l.el.et;
+      e8.b.textContent = fmtEt(ps.t660, ps.mph660);
+      e4.b.textContent = fmtEt(ps.t1320, ps.mph1320);
+      e8.d.classList.toggle('best', S.lanes.length > 1 && !!ps.t660 && ps.t660 - b8 < 0.0015);
+      e4.d.classList.toggle('best', S.lanes.length > 1 && !!ps.t1320 && ps.t1320 - b4 < 0.0015);
+      l.el.et[1].d.parentNode.setAttribute('aria-label', `Eighth mile ${fmtEt(ps.t660, ps.mph660)} miles per hour, quarter mile ${fmtEt(ps.t1320, ps.mph1320)} miles per hour`);
+    });
   }
   function simulate(sync) {
     const t0 = performance.now();
@@ -436,11 +469,16 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
         const b = document.createElement('span'); b.textContent = '–';
         d.append(a, b); ro.append(d); vals[k] = b;
       }
-      head.append(name, pills, ro);
+      const et = document.createElement('div'); et.className = 'lane-et';
+      const etParts = ['1/8', '1/4'].map(lab => {
+        const d = document.createElement('span'); const a = document.createElement('small'); a.textContent = lab;
+        const b = document.createElement('b'); b.textContent = '–'; d.append(a, b); et.append(d); return { d, b };
+      });
+      head.append(name, pills, ro, et);
       const canvas = document.createElement('canvas');
       canvas.setAttribute('role', 'img');
       art.append(head, canvas); box.append(art);
-      return { i, el: { art, asText, asSmall: small, trac, body, vals, canvas }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {}, sum: {} };
+      return { i, el: { art, asText, asSmall: small, trac, body, vals, canvas, et: etParts }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {}, sum: {} };
     });
     // the chart legend follows the lane count
     const lg = $('#chart-legend'); lg.textContent = '';
@@ -616,6 +654,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     ctx.restore();
     ctx.fillStyle = C.glass; ctx.fill(g.body.glass);
     ctx.fillStyle = C.paintHi; ctx.fill(g.body.mirror);
+    ctx.fillStyle = C.trim; ctx.globalAlpha = 0.8; ctx.fill(g.body.scoop); ctx.globalAlpha = 1;
     ctx.strokeStyle = C.paint; ctx.lineWidth = 2.4; ctx.lineCap = 'butt';
     ctx.beginPath(); ctx.moveTo(...g.body.pillar[0]); ctx.lineTo(...g.body.pillar[1]); ctx.stroke();
     ctx.strokeStyle = C.trim; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(0.35, 0.9 / ppi); ctx.stroke(g.body.lines); ctx.globalAlpha = 1;
@@ -864,6 +903,12 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       ] : []),
       ['Biggest launch hit that hooks', hookTxt, l => (l.sum.hookG > 0 && l.sum.hookG < 2.6 ? `${fmtInt(l.sum.hookG * W)} lb at the tires` : `this run: ${(+S.form.launchG).toFixed(2)} g`)],
       ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => L.length > 1 && l.sum.t60 && l.sum.t60 - best < 0.0015],
+      ...[['330 ft', 't330'], ['1/8 mile ET', 't660', 'mph660'], ['1,000 ft', 't1000'], ['1/4 mile ET', 't1320', 'mph1320']].map(([name, k, mk]) => {
+        const bestK = Math.min(...L.map(l => l.sum.pass[k] || Infinity));
+        return [name, l => (l.sum.pass[k] ? `${l.sum.pass[k].toFixed(3)} s` : '–'),
+          mk ? (l => (l.sum.pass[mk] ? `${l.sum.pass[mk].toFixed(1)} mph` : '')) : null,
+          l => L.length > 1 && l.sum.pass[k] && l.sum.pass[k] - bestK < 0.0015];
+      }),
       ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
       ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
       ['Peak rear tire load', l => `${fmtInt(l.sum.peakNr)} lb`, l => `at ${l.sum.peakNrT.toFixed(2)} s`],
@@ -920,6 +965,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     else out.push('The front tires stay on the track.');
     if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On a marginal track that swing is where tire shake starts.`);
     if (S.lanes.length > 1 && s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
+    if (s.pass.t660) out.push(`It runs ${fmtEt(s.pass.t660, s.pass.mph660)} mph in the 1/8${s.pass.t1320 ? ` and ${fmtEt(s.pass.t1320, s.pass.mph1320)} mph in the 1/4` : ''}.`);
     if (s.hookG != null && s.hookG > 0 && s.hookG < 2.6) {
       const g = +S.form.launchG;
       out.push(s.hookG >= g

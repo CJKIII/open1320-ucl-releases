@@ -2,11 +2,14 @@
 
 ## New in this build
 
-- **Confirm button in Setup.** Type in all your numbers first. Nothing re-runs until you tap **Confirm**, and **Cancel** puts the old numbers back. A green dot on the Setup tab means you have changes that aren't confirmed yet.
-- **Blank lane fixed.** Changing the lane count no longer leaves a lane blank.
+- **1/8 and 1/4 mile times.** Every lane now runs the whole pass and shows its 1/8 and 1/4 ET and trap mph. The Results tab has a time slip: 60 ft, 330, 1/8, 1,000 ft and 1/4. The quickest lane is marked **best**.
+- **Engine and gearing** in Setup: peak rwhp and the rpm it peaks at, shift rpm, trans gear ratios, rear gear, converter stall, drag coefficient and frontal area. It comes filled in for your car (4L80E, 3.73s).
+- **New Edge body.** The car on screen is now a 1999–04 Mustang coupe.
+- **Confirm button in Setup** (1.0.6): nothing re-runs until you tap **Confirm**.
 
 ## Also in recent builds
 
+- **Blank lane fixed.** Changing the lane count no longer leaves a lane blank.
 - **Pick how many lanes show**, 1 to 4: Setup → Lanes, or the options button next to the timeline.
 - **Map your own bars.** In Setup → Lanes, switch any lane to **My bars** and type in each bar's length and its axle-end and frame-end heights. The app works out the instant center and the anti-squat, then launches that layout.
 - **No more jumping.** The screen no longer bounces up and down while several lanes play.
