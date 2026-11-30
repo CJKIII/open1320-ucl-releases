@@ -414,7 +414,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
       l.el.asText.textContent = `${Math.round(l.as)}%`;
       l.gear = S.form.startGear[i];
-      l.el.asSmall.textContent = `${l.bars ? 'AS · my bars' : 'anti-squat'} · ${ORD[l.gear]}`;
+      l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
+      l.el.asSmall.dataset.short = l.bars ? 'AS · bars' : 'AS';
       l.last = {};
     });
     fillLaneEt();
@@ -429,7 +430,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#sim-status').textContent = `Ran ${COUNT_WORDS[S.lanes.length]} in ${ms} ms.`;
     const asl = S.lanes.map(l => `${Math.round(l.as)}%`);
     $('#dek-as').textContent = asl.length > 1 ? `${asl.slice(0, -1).join(', ')} and ${asl[asl.length - 1]}` : asl[0];
-    updateChip(); syncStagingFields(S.draft || S.form);
+    updateChip(); syncStagingFields(S.draft || S.form); syncQuick();
     sizeLanes(); renderSlip(); renderChart(); S.dirty = true;
     findHookLimits();
   }
@@ -484,13 +485,16 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     box.dataset.count = count;
     S.lanes = Array.from({ length: count }, (_, i) => i).map(i => {
       const art = document.createElement('article'); art.className = 'lane';
-      art.setAttribute('aria-label', `Lane ${i + 1}`);
+      art.setAttribute('aria-label', `Lane ${i + 1}`); art.dataset.i = i;
       const head = document.createElement('div'); head.className = 'lane-head';
       const name = document.createElement('div'); name.className = 'lane-name';
       const key = document.createElement('i'); key.className = 'key'; key.style.background = `var(--s${i + 1})`;
       const as = document.createElement('span'); as.className = 'as';
       const asText = document.createElement('span'); const small = document.createElement('small'); small.textContent = 'anti-squat';
-      as.append(asText, small); name.append(key, as);
+      as.append(asText, small);
+      const gear = document.createElement('div'); gear.className = 'seg lane-gear'; gear.setAttribute('role', 'group'); gear.setAttribute('aria-label', `Lane ${i + 1} leaves in`);
+      for (const g of [1, 2, 3]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.gear = g; b.textContent = ORD[g]; gear.append(b); }
+      name.append(key, as, gear);
       const pills = document.createElement('div'); pills.className = 'pills';
       const mk = () => { const p = document.createElement('span'); p.className = 'pill'; const d = document.createElement('i'); const b = document.createElement('b'); b.style.fontWeight = '600'; p.append(d, b); pills.append(p); return { p, b }; };
       const trac = mk(), body = mk();
@@ -1160,6 +1164,46 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     box.append(svg);
   }
 
+  // ------------------------------------------------------------ launch bar
+  // Launch rpm, 2-step boost, foot brake or transbrake, track prep and each lane's gear, changed right on
+  // the Launch screen. They apply to the running setup at once (and to an unconfirmed Setup draft too,
+  // so Confirm doesn't undo them), and the lanes re-run once the taps stop.
+  let quickTimer = 0;
+  function quickSet(mutate) {
+    S.form = { ...S.form, startGear: [...S.form.startGear] }; mutate(S.form);
+    if (S.draft) { S.draft = { ...S.draft, startGear: [...S.draft.startGear] }; mutate(S.draft); }
+    writeForm(S.draft || S.form); if (S.draft) setDraft(S.draft);
+    syncQuick(); updateChip(); save();
+    clearTimeout(quickTimer); quickTimer = setTimeout(() => simulate(), 450);
+  }
+  function syncQuick() {
+    const f = S.form;
+    $('#q-rpm').textContent = fmtInt(f.launchRpm);
+    $('#q-psi').textContent = `${fmtPsi(Math.min(f.launchBoost, f.peakBoost))} psi`;
+    $$('#q-brake button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === f.launchMode)));
+    $('#q-track').value = f.track;
+    const nG = parseGears(f.gears).length || 4;
+    S.lanes.forEach((l, i) => l.el.art.querySelectorAll('.lane-gear button').forEach(b => {
+      b.setAttribute('aria-pressed', String(+b.dataset.gear === f.startGear[i])); b.disabled = +b.dataset.gear > nG;
+    }));
+  }
+  function wireQuick() {
+    $$('#quick .qbtn').forEach(b => b.addEventListener('click', () => {
+      const k = b.closest('.qstep').dataset.k, d = +b.dataset.d;
+      quickSet(f => {
+        if (k === 'launchRpm') f.launchRpm = clamp(Math.round((+S.form.launchRpm + d) / 50) * 50, 1500, 8000);
+        else f.launchBoost = clamp(Math.round((Math.min(+S.form.launchBoost, +S.form.peakBoost) + d) * 2) / 2, 0, +f.peakBoost);
+      });
+    }));
+    $$('#q-brake button').forEach(b => b.addEventListener('click', () => { if (b.dataset.v !== S.form.launchMode) quickSet(f => { f.launchMode = b.dataset.v; }); }));
+    $('#q-track').addEventListener('change', e => { const v = e.target.value; quickSet(f => { f.track = v; }); });
+    $('#lanes').addEventListener('click', e => {
+      const b = e.target.closest('.lane-gear button'); if (!b || b.disabled) return;
+      const i = +b.closest('.lane').dataset.i, g = +b.dataset.gear;
+      if (S.form.startGear[i] !== g) quickSet(f => { f.startGear[i] = g; });
+    });
+  }
+
   // ------------------------------------------------------------ setup draft + confirm
   const sameForm = (a, b) => {
     const skip = (k, v) => (k === 'fromPct' ? undefined : v);
@@ -1177,7 +1221,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   function confirmSetup() {
     const f = readForm();
     S.draft = null; S.form = f;
-    writeForm(f); updateChip(); save(); simulate(); syncPending(); buzz(15);
+    writeForm(f); updateChip(); syncQuick(); save(); simulate(); syncPending(); buzz(15);
   }
 
   // ------------------------------------------------------------ persistence
@@ -1279,7 +1323,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     for (const k of ['speed', 'exag', 'geo', 'metric']) if (saved[k] !== undefined) S[k] = saved[k];
     if (!METRICS.some(m => m.key === S.metric)) S.metric = 'Nr';
     readColors(); buildAsInputs(); buildLanes(S.form.count); buildMetricTabs(); buildLegendKeys(); buildDiagram();
-    writeForm(S.form); syncControls(); wire(); syncPending();
+    writeForm(S.form); syncControls(); wire(); wireQuick(); syncPending(); syncQuick();
     setView(data && data.view ? data.view : 'launch');
     sizeLanes();
     simulate(true);
