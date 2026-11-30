@@ -2,6 +2,11 @@
 
 ## New in this build
 
+- **Confirm button in Setup.** Type in all your numbers first. Nothing re-runs until you tap **Confirm**, and **Cancel** puts the old numbers back. A green dot on the Setup tab means you have changes that aren't confirmed yet.
+- **Blank lane fixed.** Changing the lane count no longer leaves a lane blank.
+
+## Also in recent builds
+
 - **Pick how many lanes show**, 1 to 4: Setup → Lanes, or the options button next to the timeline.
 - **Map your own bars.** In Setup → Lanes, switch any lane to **My bars** and type in each bar's length and its axle-end and frame-end heights. The app works out the instant center and the anti-squat, then launches that layout.
 - **No more jumping.** The screen no longer bounces up and down while several lanes play.

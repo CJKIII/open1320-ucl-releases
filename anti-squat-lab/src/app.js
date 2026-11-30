@@ -67,7 +67,7 @@
   const S = {
     form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
     lanes: [], t: 0.42, tMax: 1.9, playing: false, speed: 0.25, exag: 2, geo: true, metric: 'Nr',
-    timers: [], dirty: true, view: 'launch', simBusy: false, tMin: 0, staged: false,
+    timers: [], dirty: true, view: 'launch', simBusy: false, tMin: 0, staged: false, draft: null,
   };
   let C = {};
   let dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
@@ -185,7 +185,9 @@
       : 'The car launches from a standstill with nothing loaded, like a transbrake car.';
   }
   function readForm() {
-    const f = { ...S.form, as: [...S.form.as], mode: [...S.form.mode], bars: S.form.bars.map(b => ({ ...b })) };
+    // starts from the unconfirmed draft when there is one (it holds the lane mode switches)
+    const base = S.draft || S.form;
+    const f = { ...base, as: [...base.as], mode: [...base.mode], bars: base.bars.map(b => ({ ...b })) };
     f.preset = $('#preset').value;
     for (const k of NUM_FIELDS) {
       const el = $('#' + k), v = parseFloat(el.value);
@@ -375,7 +377,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#sim-status').textContent = `Ran ${COUNT_WORDS[S.lanes.length]} in ${ms} ms.`;
     const asl = S.lanes.map(l => `${Math.round(l.as)}%`);
     $('#dek-as').textContent = asl.length > 1 ? `${asl.slice(0, -1).join(', ')} and ${asl[asl.length - 1]}` : asl[0];
-    updateChip(); syncStagingFields(S.form);
+    updateChip(); syncStagingFields(S.draft || S.form);
     sizeLanes(); renderSlip(); renderChart(); S.dirty = true;
     findHookLimits();
   }
@@ -1069,6 +1071,26 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     box.append(svg);
   }
 
+  // ------------------------------------------------------------ setup draft + confirm
+  const sameForm = (a, b) => {
+    const skip = (k, v) => (k === 'fromPct' ? undefined : v);
+    return JSON.stringify(a, skip) === JSON.stringify(b, skip);
+  };
+  function setDraft(f) { S.draft = sameForm(f, S.form) ? null : f; syncPending(); }
+  function syncPending() {
+    const pending = !!S.draft;
+    $('#confirm').disabled = !pending;
+    $('#cancel').hidden = !pending;
+    $('#pending-note').textContent = pending ? 'Changes not run yet. Tap Confirm to run them.' : 'Everything on this sheet is running.';
+    $('#setup-foot').classList.toggle('pending', pending);
+    const tab = $('#tabbar button[data-view="setup"]'); if (tab) tab.classList.toggle('pending', pending);
+  }
+  function confirmSetup() {
+    const f = readForm();
+    S.draft = null; S.form = f;
+    writeForm(f); updateChip(); save(); simulate(); syncPending(); buzz(15);
+  }
+
   // ------------------------------------------------------------ persistence
   let saveT = null;
   function save() {
@@ -1089,18 +1111,22 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#opts-toggle').addEventListener('click', () => toggleOpts());
     $$('#tabbar button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
     $('#setup-chip').addEventListener('click', () => setView('setup'));
-    let deb = null;
+    // Setup edits are a draft: the lanes only re-run when Confirm is tapped (or Enter / Go on the keyboard).
     const onForm = () => {
       $('#launchG-out').textContent = `${(+$('#launchG').value).toFixed(2)} g`;
       const f = readForm();
       syncStagingFields(f); updateLaneCalcs(f);
-      clearTimeout(deb); deb = setTimeout(() => { S.form = readForm(); updateChip(); save(); simulate(); }, 180);
+      setDraft(f);
     };
     $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });
-    // lanes on screen (the same buttons sit in the Setup sheet and in the playback options)
+    $('#cancel').addEventListener('click', () => { S.draft = null; writeForm(S.form); syncPending(); });
+    // lanes on screen (the same buttons sit in the Setup sheet and in the playback options):
+    // a view choice, so it applies right away and leaves any draft as it is
     $$('.lanecount button').forEach(b => b.addEventListener('click', () => {
       const n = +b.dataset.v; if (n === S.form.count) return;
-      S.form = { ...readForm(), count: n }; syncLaneSets(S.form); save(); simulate();
+      S.form = { ...S.form, count: n };
+      if (S.draft) S.draft.count = n;
+      syncLaneSets(S.draft || S.form); save(); simulate();
     }));
     // each lane: plain anti-squat % or its own bars
     $('#as-inputs').addEventListener('click', e => {
@@ -1112,16 +1138,19 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
         f.bars[i] = { ...SIM.barsFromAs(toParams(f), f.as[i]), fromPct: false };
         for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = f.bars[i][k];
       }
-      f.mode[i] = mode; S.form = f; syncLaneSets(f); save(); simulate();
+      f.mode[i] = mode; setDraft(f); syncLaneSets(f);
     });
-    $('#setup').addEventListener('submit', e => e.preventDefault());
+    $('#setup').addEventListener('submit', e => { e.preventDefault(); confirmSetup(); });
     $('#preset').addEventListener('change', () => {
       const key = $('#preset').value, pr = PRESETS[key];
       const f = { ...readForm(), ...JSON.parse(JSON.stringify(pr)), preset: key };
-      writeForm(f);
+      S.draft = f; writeForm(f);
       onForm();
     });
-    $('#reset').addEventListener('click', () => { S.form = ensureLanes(JSON.parse(JSON.stringify(FORM_DEFAULTS))); writeForm(S.form); updateChip(); save(); simulate(); });
+    $('#reset').addEventListener('click', () => {
+      const f = ensureLanes(JSON.parse(JSON.stringify(FORM_DEFAULTS)));
+      f.count = S.form.count; S.draft = f; writeForm(f); onForm();
+    });
     document.addEventListener('keydown', e => {
       if (e.code !== 'Space' || e.repeat) return;
       const tag = (e.target.tagName || '').toLowerCase();
@@ -1156,7 +1185,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     for (const k of ['speed', 'exag', 'geo', 'metric']) if (saved[k] !== undefined) S[k] = saved[k];
     if (!METRICS.some(m => m.key === S.metric)) S.metric = 'Nr';
     readColors(); buildAsInputs(); buildLanes(S.form.count); buildMetricTabs(); buildLegendKeys(); buildDiagram();
-    writeForm(S.form); syncControls(); wire();
+    writeForm(S.form); syncControls(); wire(); syncPending();
     setView(data && data.view ? data.view : 'launch');
     sizeLanes();
     simulate(true);

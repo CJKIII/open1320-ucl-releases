@@ -284,7 +284,18 @@ legend { padding: 0; margin-bottom: 2px; }
 .bar-grid .field label { font-size: 0.78rem; white-space: nowrap; }
 .bar-title { grid-column: 1 / -1; font: 600 0.72rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
 .lane-calc { color: var(--ink-2); margin: 0; }
-.setup-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-3); font-size: var(--step--1); }
+.setup-foot {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-3); font-size: var(--step--1);
+  bottom: 12px; z-index: 4; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+}
+.setup-foot.pending { position: sticky; border-color: var(--go); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); }
+.setup-foot.pending #sim-status { display: none; }
+.setup-foot.pending #pending-note { color: var(--ink); font-weight: 600; }
+.setup-foot-text { display: grid; gap: 2px; min-width: 0; }
+.setup-foot-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.btn-go:disabled { opacity: 0.45; cursor: default; filter: none; }
+.tabbar button { position: relative; }
+.tabbar button.pending::after { content: ""; position: absolute; top: 7px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--go); }
 
 /* Guide */
 .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -355,6 +366,10 @@ legend { padding: 0; margin-bottom: 2px; }
   .ro span:last-child { font-size: 0.8rem; }
   .ro.ro-x { display: none; }
   .card { padding: 14px; gap: 12px; border-radius: 12px; }
+  .setup-foot { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px); }
+  .setup-foot-btns { width: 100%; flex-wrap: nowrap; }
+  .setup-foot-btns .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+  .setup-foot-btns .btn-go { flex: 1.4 1 0; }
   h2 { font-size: 1.35rem; }
   .card-head > .metric-tabs { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; max-width: calc(100% + 28px); margin-inline: -14px; padding-inline: 14px; scrollbar-width: none; }
   .metric-tabs::-webkit-scrollbar { display: none; }
@@ -500,10 +515,10 @@ legend { padding: 0; margin-bottom: 2px; }
       <div class="card-head">
         <div class="card-title">
           <h2 id="setup-h">Setup sheet</h2>
-          <p>Starts from your 2004 Mustang: iron 6.0 LQ4 with a 7875 turbo, 4L80E, 3.73 gears, tubular front end, 10-gallon cell and 150 lb rear coilovers. Weight and balance are estimates from that parts list, so put in scale weights when you have them. The lanes re-run as you type, and your setup is saved on this device.</p>
+          <p>Starts from your 2004 Mustang: iron 6.0 LQ4 with a 7875 turbo, 4L80E, 3.73 gears, tubular front end, 10-gallon cell and 150 lb rear coilovers. Weight and balance are estimates from that parts list, so put in scale weights when you have them. Change what you like, then tap <strong>Confirm</strong> to run it. Your setup is saved on this device.</p>
         </div>
       </div>
-      <form id="setup" class="setup-grid" autocomplete="off">
+      <form id="setup" class="setup-grid" autocomplete="off" novalidate>
         <fieldset>
           <legend class="label">Car</legend>
           <div class="field"><label for="preset">Body</label>
@@ -573,9 +588,16 @@ legend { padding: 0; margin-bottom: 2px; }
           <p class="note"><strong>Anti-squat %:</strong> the bar angles are solved from the IC length and the percentage. <strong>My bars:</strong> put in your own bars and the app works out the IC and the anti-squat. Lengths are center to center as seen from the side (for angled stock uppers, measure straight along the car). Heights are pivot centers off the ground at ride height, with the car on its tires. Either way the bars then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
         </fieldset>
       </form>
-      <div class="setup-foot">
-        <span id="sim-status" role="status">Model ready.</span>
-        <button class="btn" type="button" id="reset">Reset to my car</button>
+      <div class="setup-foot" id="setup-foot">
+        <div class="setup-foot-text">
+          <span id="pending-note" role="status">Everything on this sheet is running.</span>
+          <span id="sim-status">Model ready.</span>
+        </div>
+        <div class="setup-foot-btns">
+          <button class="btn" type="button" id="reset" aria-label="Reset to my car">Reset<span class="wide-only">&nbsp;to my car</span></button>
+          <button class="btn" type="button" id="cancel" hidden>Cancel</button>
+          <button class="btn btn-go" type="submit" form="setup" id="confirm" disabled>Confirm</button>
+        </div>
       </div>
     </section>
 
