@@ -5,7 +5,13 @@ function simFactory() {
   const G = 9.80665, IN = 0.0254, LBF = 4.448222, LBM = 0.45359237, FT = 0.3048;
   const LBF_IN = LBF / IN; // lbf/in -> N/m
 
-  function build(p, asPct) {
+  // A lane spec is either a number (anti-squat %, bars solved from the IC length) or
+  // { bars: { lLen, lAxle, lFrame, uLen, uAxle, uFrame } } in inches: each bar's side-view
+  // length center to center, and its axle-end and frame-end pivot heights off the ground at
+  // ride height. Axle-end pivots sit on the axle centerline; frame ends point forward.
+  function build(p, spec) {
+    const bars = spec && typeof spec === 'object' && spec.bars ? spec.bars : null;
+    let asPct = bars ? 0 : +(spec && typeof spec === 'object' ? spec.as : spec);
     const M = p.weight * LBM, W = M * G;
     const L = p.wb * IN, h0 = p.cg * IN;
     const fw = p.frontPct / 100;
@@ -24,14 +30,27 @@ function simFactory() {
     const mfs = Fsf0 / G, mrs = Fsr0 / G; // effective station masses
     const ccf = 2 * Math.sqrt(kf * mfs), ccr = 2 * Math.sqrt(kr * mrs);
     // links (static ground frame, origin = rear contact patch)
-    const tan0 = asPct / 100 * h0 / L;
-    const icx = p.icLen * IN, icy = tan0 * icx;
-    const la = { x: 0, y: yr0 - 4.5 * IN }, lbx = 20 * IN;
-    const lb = { x: lbx, y: la.y + (icy - la.y) * (lbx - la.x) / (icx - la.x) };
-    const ua = { x: 1.5 * IN, y: yr0 + 6.5 * IN }, ubx = 12 * IN;
-    const ub = { x: ubx, y: ua.y + (icy - ua.y) * (ubx - ua.x) / (icx - ua.x) };
+    let la, lb, ua, ub, tan0, icx, icy;
+    if (bars) {
+      const bar = (len, ha, hf) => {
+        const dy = (hf - ha) * IN, l = Math.max(len * IN, Math.abs(dy) + 0.5 * IN);
+        return [{ x: 0, y: ha * IN }, { x: Math.sqrt(l * l - dy * dy), y: hf * IN }];
+      };
+      [la, lb] = bar(bars.lLen, bars.lAxle, bars.lFrame);
+      [ua, ub] = bar(bars.uLen, bars.uAxle, bars.uFrame);
+      const g0 = geometry({ la, lb, ua, ub, xs: 0, hs: 0 }, 0, 0, 0);
+      tan0 = g0.tanPhi; icx = g0.ic.x; icy = g0.ic.y;
+      asPct = tan0 * L / h0 * 100;
+    } else {
+      tan0 = asPct / 100 * h0 / L;
+      icx = p.icLen * IN; icy = tan0 * icx;
+      la = { x: 0, y: yr0 - 4.5 * IN }; const lbx = 20 * IN;
+      lb = { x: lbx, y: la.y + (icy - la.y) * (lbx - la.x) / (icx - la.x) };
+      ua = { x: 0, y: yr0 + 6.5 * IN }; const ubx = 12 * IN;
+      ub = { x: ubx, y: ua.y + (icy - ua.y) * (ubx - ua.x) / (icx - ua.x) };
+    }
     return {
-      p, asPct, M, W, L, h0, Wf, Wr, muf, mur, ms, Rr, Rf, ktr, ktf, dr0, df0, yr0, yf0,
+      p, asPct, bars: !!bars, M, W, L, h0, Wf, Wr, muf, mur, ms, Rr, Rf, ktr, ktf, dr0, df0, yr0, yf0,
       Fsf0, Fsr0, xs, hs, as_, bs, I, kf, kr,
       cfExt: p.frontExtZeta * ccf, cfComp: p.frontCompZeta * ccf,
       crExt: p.rearExtZeta * ccr, crComp: p.rearCompZeta * ccr,
@@ -84,8 +103,8 @@ function simFactory() {
     return { LA, LB, UA, UB, ic, tanPhi };
   }
 
-  function run(p, asPct, opts = {}) {
-    const m = build(p, asPct);
+  function run(p, spec, opts = {}) {
+    const m = build(p, spec);
     const dt = 5e-5, tEnd = opts.tEnd || 2.6, recEvery = 0.002;
     // Optional foot-brake staging: from -holdT to 0 the front brakes hold the car while the rear
     // tires push with preloadLb (whatever gets past the rear brakes). Zero front anti-dive assumed.
@@ -181,9 +200,9 @@ function simFactory() {
     return sp;
   }
   // Largest launch hit (in g) this setup takes without spinning. Bisection on launchG.
-  function hookLimit(p, asPct, opts) {
+  function hookLimit(p, spec, opts) {
     const o = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400 });
-    const hooks = g => spinTime(run(Object.assign({}, p, { launchG: g }), asPct, o).rec) < 0.05;
+    const hooks = g => spinTime(run(Object.assign({}, p, { launchG: g }), spec, o).rec) < 0.05;
     let lo = 0.6, hi = 2.6;
     if (hooks(hi)) return hi;
     if (!hooks(lo)) return 0;
@@ -191,7 +210,15 @@ function simFactory() {
     return lo;
   }
 
-  return { run, build, bodyPt, geometry, spinTime, hookLimit, IN, FT };
+  // Bar numbers (inches) that give this anti-squat % with the solved layout: a starting point
+  // when a lane switches from a % to its own bars.
+  function barsFromAs(p, asPct) {
+    const m = build(p, asPct), r = v => Math.round(v / IN * 10) / 10;
+    const len = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+    return { lLen: r(len(m.la, m.lb)), lAxle: r(m.la.y), lFrame: r(m.lb.y), uLen: r(len(m.ua, m.ub)), uAxle: r(m.ua.y), uFrame: r(m.ub.y) };
+  }
+
+  return { run, build, bodyPt, geometry, spinTime, hookLimit, barsFromAs, IN, FT };
 }
 const SIM = simFactory();
 if (typeof module !== 'undefined') module.exports = SIM;

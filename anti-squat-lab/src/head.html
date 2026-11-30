@@ -173,14 +173,20 @@ button { font-family: inherit; }
 .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: var(--step--1); color: var(--ink-2); min-height: 38px; }
 .switch input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
 
-/* Lanes */
-.lanes { display: grid; gap: 10px; }
+/* Lanes. Every lane head keeps one fixed size whatever its labels say: when a label like
+   "Quickest · 1.734 s" wrapped to a second line, the lanes grew and the screen jumped. */
+.lanes { display: grid; gap: 10px; overflow-anchor: none; }
 .lane { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .lane-head {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 14px 8px;
   border-bottom: 1px solid var(--line);
 }
-.lane-name { display: flex; align-items: center; gap: 9px; min-width: 11.5rem; }
+.lane-name { display: flex; align-items: center; gap: 9px; min-width: 11.5rem; flex: none; }
+.lane-head .pills { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.lane-head .pill { min-width: 0; flex: 0 1 auto; }
+.lane-head .pill b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-head .ro { width: 6.4rem; min-width: 0; }
+.lane-head .ro span { overflow: hidden; text-overflow: ellipsis; }
 .lane-name .key { width: 22px; height: 4px; border-radius: 2px; flex: none; }
 .lane-name .as { font: 700 1.45rem/1 var(--font-display); letter-spacing: 0.01em; white-space: nowrap; }
 .lane-name .as small { font-size: 0.95rem; font-weight: 600; color: var(--ink-2); letter-spacing: 0.06em; text-transform: uppercase; margin-left: 4px; }
@@ -264,9 +270,20 @@ legend { padding: 0; margin-bottom: 2px; }
   background: var(--surface-2); color: var(--ink); width: 100%; min-height: 42px;
 }
 .field input[type="range"] { width: 100%; accent-color: var(--ink); height: 30px; }
-.as-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.as-inputs .field label { justify-content: flex-start; align-items: center; }
-.as-inputs .field label i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.setup-grid .lanes-fieldset { grid-column: 1 / -1; }
+.field-label { font-size: var(--step--1); color: var(--ink-2); }
+.lanes-count-field { justify-items: start; }
+.as-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.lane-set { display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.lane-set[hidden], .lane-set [hidden] { display: none; }
+.lane-set-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lane-set-name { display: inline-flex; align-items: center; gap: 8px; font: 700 1.1rem/1 var(--font-display); letter-spacing: 0.02em; }
+.lane-set-name i { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
+.mode-seg button { font-family: var(--font-body); min-width: 0; padding: 8px 10px; }
+.bar-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.bar-grid .field label { font-size: 0.78rem; white-space: nowrap; }
+.bar-title { grid-column: 1 / -1; font: 600 0.72rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
+.lane-calc { color: var(--ink-2); margin: 0; }
 .setup-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-3); font-size: var(--step--1); }
 
 /* Guide */
@@ -331,9 +348,9 @@ legend { padding: 0; margin-bottom: 2px; }
   .lane-name .as { font-size: 1.25rem; }
   .lane-name .as small { font-size: 0.78rem; }
   .pills { margin-left: auto; gap: 4px; }
-  .pill { font-size: 0.64rem; padding: 2px 7px 2px 6px; }
+  .pill { font-size: 0.64rem; padding: 2px 6px 2px 5px; gap: 4px; }
   .readouts { margin-left: 0; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px 8px; }
-  .ro { min-width: 0; }
+  .ro, .lane-head .ro { min-width: 0; width: auto; }
   .ro span:first-child { font-size: 0.6rem; }
   .ro span:last-child { font-size: 0.8rem; }
   .ro.ro-x { display: none; }
@@ -366,6 +383,7 @@ legend { padding: 0; margin-bottom: 2px; }
 }
 @media (max-width: 760px) and (orientation: landscape) and (max-height: 520px) {
   .view-launch .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .view-launch .lanes[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
   .readouts { display: none; }
   .controls { bottom: calc(var(--tabbar-h) + 6px); }
 }
@@ -382,9 +400,9 @@ legend { padding: 0; margin-bottom: 2px; }
       <button class="setup-chip" id="setup-chip" type="button" aria-label="Open setup sheet">Fox body</button>
     </div>
     <div class="intro">
-      <div class="label">Rear 4-link · launch model · same car, four bar settings</div>
+      <div class="label">Rear 4-link · launch model · same car, up to four bar settings</div>
       <h1>Mustang Anti-Squat Lab</h1>
-      <p class="dek">Four copies of the same Mustang leave the line together. The only thing that changes is rear anti-squat:
+      <p class="dek">Up to four copies of the same Mustang leave the line together. The only thing that changes is the rear bars and their anti-squat:
         <strong id="dek-as">27%, 100%, 120% and 160%</strong>.
         Off the foot brake they load up first, then launch. Watch the rear squat or separate, the tires take the hit, and the front end come up. Every number comes from the physics model running on this page, so change the car in the setup sheet and the run updates.</p>
     </div>
@@ -429,6 +447,12 @@ legend { padding: 0; margin-bottom: 2px; }
               <button type="button" data-v="1" aria-pressed="false">True</button>
               <button type="button" data-v="2" aria-pressed="true">×2</button>
               <button type="button" data-v="3" aria-pressed="false">×3</button>
+            </div>
+          </div>
+          <div class="ctl-group">
+            <span class="label">Lanes</span>
+            <div class="seg lanecount" role="group" aria-label="Lanes on screen">
+              <button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button>
             </div>
           </div>
           <label class="switch"><input type="checkbox" id="geo" checked> Bars and lines</label>
@@ -537,10 +561,16 @@ legend { padding: 0; margin-bottom: 2px; }
             </select></div>
           <div class="field"><label for="icLen">IC length ahead of the axle <output>in</output></label><input type="number" inputmode="numeric" id="icLen" min="25" max="120" step="1"></div>
         </fieldset>
-        <fieldset>
-          <legend class="label">Anti-squat settings</legend>
+        <fieldset class="lanes-fieldset">
+          <legend class="label">Lanes</legend>
+          <div class="field lanes-count-field">
+            <span class="field-label" id="lanecount-setup-l">Lanes on screen</span>
+            <div class="seg lanecount" role="group" aria-labelledby="lanecount-setup-l">
+              <button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button>
+            </div>
+          </div>
           <div class="as-inputs" id="as-inputs"></div>
-          <p class="note">The bar angles in each lane are solved from the IC length and these percentages. They then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
+          <p class="note"><strong>Anti-squat %:</strong> the bar angles are solved from the IC length and the percentage. <strong>My bars:</strong> put in your own bars and the app works out the IC and the anti-squat. Lengths are center to center as seen from the side (for angled stock uppers, measure straight along the car). Heights are pivot centers off the ground at ride height, with the car on its tires. Either way the bars then move with the suspension, so live anti-squat drifts as the car squats or separates.</p>
         </fieldset>
       </form>
       <div class="setup-foot">

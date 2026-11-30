@@ -29,7 +29,28 @@
     s197: { weight: 3750, wb: 107.1, cg: 21.0, frontPct: 53 },
     s550: { weight: 3900, wb: 107.1, cg: 20.5, frontPct: 53 },
   };
-  const FORM_DEFAULTS = { preset: 'mine', ...PRESETS.mine };
+  const MAX_LANES = 4;
+  // count: lanes on screen. mode[i]: 'pct' (anti-squat %, bars solved from the IC length) or
+  // 'bars' (the lane's own bar layout in bars[i], see SIM.build).
+  const FORM_DEFAULTS = { preset: 'mine', ...PRESETS.mine, count: 4, mode: ['pct', 'pct', 'pct', 'pct'], bars: [] };
+  const BAR_FIELDS = [
+    ['lLen', 'Length', 6, 40], ['lAxle', 'Axle height', 2, 30], ['lFrame', 'Frame height', 2, 30],
+    ['uLen', 'Length', 4, 40], ['uAxle', 'Axle height', 2, 36], ['uFrame', 'Frame height', 2, 36],
+  ];
+  const COUNT_WORDS = ['', 'one launch', 'two launches', 'three launches', 'four launches'];
+  // Fill lane data missing from older saved setups.
+  function ensureLanes(f) {
+    f.count = clamp(Math.round(+f.count || MAX_LANES), 1, MAX_LANES);
+    f.mode = Array.from({ length: MAX_LANES }, (_, i) => (f.mode && f.mode[i] === 'bars' ? 'bars' : 'pct'));
+    const p = toParams(f);
+    f.bars = Array.from({ length: MAX_LANES }, (_, i) => {
+      const b = f.bars && f.bars[i];
+      return b && BAR_FIELDS.every(([k]) => Number.isFinite(+b[k])) ? { ...b } : SIM.barsFromAs(p, f.as[i]);
+    });
+    return f;
+  }
+  const laneSpec = (f, i) => (f.mode[i] === 'bars' ? { bars: f.bars[i] } : f.as[i]);
+  const laneSpecs = f => Array.from({ length: f.count }, (_, i) => laneSpec(f, i));
   // Rear spring motion ratio: coilovers on the axle move almost 1:1 with the wheel; the stock spring
   // pocket on the lower arm sits about 72% of the way out from the arm's pivot.
   const SPRING_MR = { axle: 0.95, arm: 0.72 };
@@ -86,17 +107,64 @@
     const foot = f.launchMode === 'foot';
     return { tEnd: 2.8, stopFt: 90, preloadLb: foot ? Math.min(f.preloadLb, frontHoldLimit(f)) : 0, holdT: 2.0 };
   }
+  // One block per lane: a switch between a plain anti-squat % and the lane's own bar layout.
   function buildAsInputs() {
     const box = $('#as-inputs');
     box.textContent = '';
-    for (let i = 0; i < 4; i++) {
+    const numField = (id, text, min, max, step, unit) => {
       const d = document.createElement('div'); d.className = 'field';
-      const lab = document.createElement('label'); lab.htmlFor = `as${i}`;
-      const key = document.createElement('i'); key.style.background = `var(--s${i + 1})`;
-      lab.append(key, document.createTextNode(` Lane ${i + 1}, %`));
+      const lab = document.createElement('label'); lab.htmlFor = id; lab.textContent = text;
+      if (unit) { const o = document.createElement('output'); o.textContent = unit; lab.append(o); }
       const inp = document.createElement('input');
-      Object.assign(inp, { type: 'number', id: `as${i}`, min: 0, max: 300, step: 1 });
-      d.append(lab, inp); box.append(d);
+      Object.assign(inp, { type: 'number', id, min, max, step, inputMode: 'decimal' });
+      d.append(lab, inp); return d;
+    };
+    for (let i = 0; i < MAX_LANES; i++) {
+      const set = document.createElement('div'); set.className = 'lane-set'; set.dataset.i = i;
+      const head = document.createElement('div'); head.className = 'lane-set-head';
+      const name = document.createElement('span'); name.className = 'lane-set-name';
+      const key = document.createElement('i'); key.style.background = `var(--s${i + 1})`;
+      name.append(key, document.createTextNode(`Lane ${i + 1}`));
+      const seg = document.createElement('div'); seg.className = 'seg mode-seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', `Lane ${i + 1} input`);
+      for (const [v, t] of [['pct', 'Anti-squat %'], ['bars', 'My bars']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.mode = v; b.textContent = t; seg.append(b);
+      }
+      head.append(name, seg);
+      const pct = document.createElement('div'); pct.className = 'mode-pct';
+      pct.append(numField(`as${i}`, 'Anti-squat', 0, 300, 1, '%'));
+      const bars = document.createElement('div'); bars.className = 'mode-bars bar-grid';
+      BAR_FIELDS.forEach(([k, text, min, max], j) => {
+        if (j % 3 === 0) {
+          const t = document.createElement('div'); t.className = 'bar-title';
+          t.textContent = j ? 'Upper bar, inches' : 'Lower bar, inches'; bars.append(t);
+        }
+        const fld = numField(`b${i}-${k}`, text, min, max, 0.1);
+        fld.querySelector('input').setAttribute('aria-label', `Lane ${i + 1} ${j < 3 ? 'lower' : 'upper'} bar ${text.toLowerCase()}, inches`);
+        bars.append(fld);
+      });
+      const calc = document.createElement('p'); calc.className = 'note lane-calc'; calc.id = `calc${i}`;
+      set.append(head, pct, bars, calc); box.append(set);
+    }
+  }
+  function syncLaneSets(f) {
+    $$('.lane-set').forEach(set => {
+      const i = +set.dataset.i, bars = f.mode[i] === 'bars';
+      set.hidden = i >= f.count;
+      set.querySelector('.mode-pct').hidden = bars;
+      set.querySelector('.mode-bars').hidden = !bars;
+      set.querySelectorAll('.mode-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === f.mode[i])));
+    });
+    $$('.lanecount button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === f.count)));
+    updateLaneCalcs(f);
+  }
+  // What each lane's layout works out to, straight from the bar geometry (no launch run needed).
+  function updateLaneCalcs(f) {
+    const p = toParams(f);
+    for (let i = 0; i < MAX_LANES; i++) {
+      const el = $(`#calc${i}`); if (!el) continue;
+      const m = SIM.build(p, laneSpec(f, i)), icx = m.icx / IN, icy = m.icy / IN;
+      const ic = icx >= 700 ? 'the bars are parallel, so the IC is far out' : `IC ${icx.toFixed(1)} in ahead of the axle, ${icy.toFixed(1)} in up`;
+      el.textContent = f.mode[i] === 'bars' ? `Works out to ${Math.round(m.asPct)}% anti-squat. ${ic[0].toUpperCase()}${ic.slice(1)}.` : `${ic[0].toUpperCase()}${ic.slice(1)}.`;
     }
   }
   function writeForm(f) {
@@ -104,8 +172,9 @@
     for (const k of NUM_FIELDS) $('#' + k).value = f[k];
     for (const k of SELECT_FIELDS) $('#' + k).value = f[k];
     f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
+    f.bars.forEach((b, i) => { for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = b[k]; });
     $('#launchG-out').textContent = `${(+f.launchG).toFixed(2)} g`;
-    syncStagingFields(f);
+    syncStagingFields(f); syncLaneSets(f);
   }
   function syncStagingFields(f) {
     const foot = f.launchMode === 'foot';
@@ -116,16 +185,20 @@
       : 'The car launches from a standstill with nothing loaded, like a transbrake car.';
   }
   function readForm() {
-    const f = { ...S.form, as: [...S.form.as] };
+    const f = { ...S.form, as: [...S.form.as], mode: [...S.form.mode], bars: S.form.bars.map(b => ({ ...b })) };
     f.preset = $('#preset').value;
     for (const k of NUM_FIELDS) {
       const el = $('#' + k), v = parseFloat(el.value);
       if (Number.isFinite(v)) f[k] = clamp(v, +el.min, +el.max);
     }
     for (const k of SELECT_FIELDS) f[k] = $('#' + k).value;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < MAX_LANES; i++) {
       const el = $(`#as${i}`), v = parseFloat(el.value);
       if (Number.isFinite(v)) f.as[i] = clamp(v, 0, 300);
+      for (const [k, , min, max] of BAR_FIELDS) {
+        const bv = parseFloat($(`#b${i}-${k}`).value);
+        if (Number.isFinite(bv)) f.bars[i][k] = clamp(bv, min, max);
+      }
     }
     return f;
   }
@@ -272,21 +345,23 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   // After each run, find the biggest launch hit each lane takes without spinning.
   function findHookLimits() {
     const seq = ++hookSeq;
-    const p = toParams(S.form), asList = [...S.form.as], opts = simOpts(S.form);
+    const p = toParams(S.form), asList = laneSpecs(S.form), opts = simOpts(S.form);
     S.lanes.forEach(l => { l.sum.hookG = null; });
     runJob('hook', p, asList, opts).then(out => {
-      if (seq !== hookSeq) return;
+      if (seq !== hookSeq || out.length !== S.lanes.length) return;
       S.lanes.forEach((l, i) => { l.sum.hookG = out[i]; });
       renderSlip();
     });
   }
   function applyResults(out, ms) {
+    if (out.length !== S.lanes.length) buildLanes(out.length);
     S.lanes.forEach((l, i) => {
       const res = out[i];
-      l.as = S.form.as[i];
+      l.as = res.m.asPct; l.bars = res.m.bars;
       l.rec = res.rec; l.g = geomInches(res.m); l.sum = summarize(res, l.g);
       l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
       l.el.asText.textContent = `${Math.round(l.as)}%`;
+      l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
       l.last = {};
     });
     const t60s = S.lanes.map(l => l.sum.t60).filter(Boolean);
@@ -297,18 +372,18 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     S.t = clamp(S.t, S.tMin, S.tMax);
     $('#scrubber').min = S.tMin.toFixed(3);
     $('#scrubber').max = S.tMax.toFixed(3);
-    $('#sim-status').textContent = `Ran four launches in ${ms} ms.`;
-    const asl = S.form.as.map(v => `${Math.round(v)}%`);
-    $('#dek-as').textContent = `${asl.slice(0, 3).join(', ')} and ${asl[3]}`;
+    $('#sim-status').textContent = `Ran ${COUNT_WORDS[S.lanes.length]} in ${ms} ms.`;
+    const asl = S.lanes.map(l => `${Math.round(l.as)}%`);
+    $('#dek-as').textContent = asl.length > 1 ? `${asl.slice(0, -1).join(', ')} and ${asl[asl.length - 1]}` : asl[0];
     updateChip(); syncStagingFields(S.form);
-    renderSlip(); renderChart(); S.dirty = true;
+    sizeLanes(); renderSlip(); renderChart(); S.dirty = true;
     findHookLimits();
   }
   function simulate(sync) {
     const t0 = performance.now();
-    const p = toParams(S.form), asList = [...S.form.as], opts = simOpts(S.form);
+    const p = toParams(S.form), asList = laneSpecs(S.form), opts = simOpts(S.form);
     if (sync) { applyResults(jobLocal('run', p, asList, opts), Math.round(performance.now() - t0)); return; }
-    $('#sim-status').textContent = 'Running the four launches…';
+    $('#sim-status').textContent = `Running ${COUNT_WORDS[asList.length].replace(/^one /, 'the ')}…`;
     const seq = ++simSeq;
     runJob('run', p, asList, opts).then(out => {
       if (seq !== simSeq) return; // a newer edit superseded this run
@@ -334,11 +409,12 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
 
   // ------------------------------------------------------------ lanes DOM
   const READOUTS = [
-    ['rear', 'Rear height'], ['front', 'Front tires'], ['load', 'Rear tire'], ['accel', 'Accel'], ['slip', 'Slip', 1], ['t60', '60 ft', 1],
+    ['rear', 'Rear height'], ['front', 'Front lift'], ['load', 'Rear tire'], ['accel', 'Accel'], ['slip', 'Slip', 1], ['t60', '60 ft', 1],
   ];
-  function buildLanes() {
+  function buildLanes(count) {
     const box = $('#lanes'); box.textContent = '';
-    S.lanes = [0, 1, 2, 3].map(i => {
+    box.dataset.count = count;
+    S.lanes = Array.from({ length: count }, (_, i) => i).map(i => {
       const art = document.createElement('article'); art.className = 'lane';
       art.setAttribute('aria-label', `Lane ${i + 1}`);
       const head = document.createElement('div'); head.className = 'lane-head';
@@ -362,20 +438,32 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const canvas = document.createElement('canvas');
       canvas.setAttribute('role', 'img');
       art.append(head, canvas); box.append(art);
-      return { i, el: { art, asText, trac, body, vals, canvas }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {} };
+      return { i, el: { art, asText, asSmall: small, trac, body, vals, canvas }, ctx: canvas.getContext('2d'), view: { W: 300, H: 120, ppi: 1 }, last: {}, sum: {} };
     });
+    // the chart legend follows the lane count
+    const lg = $('#chart-legend'); lg.textContent = '';
+    for (let i = 0; i < count; i++) {
+      const sp = document.createElement('span'); const k = document.createElement('i'); k.style.background = `var(--s${i + 1})`;
+      const t = document.createElement('span'); t.dataset.lane = i;
+      sp.append(k, t); lg.append(sp);
+    }
   }
+  // Canvas size depends only on the lane's width, and is only reset when that changes:
+  // resetting a canvas blanks it, and re-laying the page every frame made the screen jump.
   function sizeLanes() {
     dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const few = S.lanes.length <= 2;
     for (const l of S.lanes) {
       const cw = l.el.canvas.clientWidth || l.el.art.clientWidth;
       if (!cw) continue; // lanes hidden behind another tab
       const W = Math.max(240, cw);
-      const viewIn = clamp(W / 2.55, 240, 440);
+      // with one or two lanes on a phone, zoom in a little so each car is bigger
+      const viewIn = clamp(W / 2.55, few ? 205 : 240, 440);
       const ppi = W / viewIn;
       const H = Math.round(72 * ppi);
-      l.el.canvas.width = Math.round(W * dpr); l.el.canvas.height = Math.round(H * dpr);
-      l.el.canvas.style.height = H + 'px';
+      const bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+      if (l.el.canvas.width !== bw || l.el.canvas.height !== bh) { l.el.canvas.width = bw; l.el.canvas.height = bh; }
+      if (l.el.canvas.style.height !== H + 'px') l.el.canvas.style.height = H + 'px';
       l.view = { W, H, ppi };
     }
     S.dirty = true;
@@ -389,7 +477,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   }
   function updateHead(l, s) {
     setText(l, 'rear', signedIn(s.sr));
-    setText(l, 'front', s.frontLift > 0.02 ? `${s.frontLift.toFixed(2)} in up` : 'on track');
+    setText(l, 'front', s.frontLift > 0.02 ? `${s.frontLift.toFixed(2)} in` : 'on track');
     setText(l, 'load', `${fmtInt(s.Nr)} lb`);
     setText(l, 'slip', S.t < 0 ? '–' : `${Math.round(Math.max(0, s.slip) * 100)}%`); // on the brake the tire twists, it doesn't spin
     setText(l, 'accel', `${Math.max(0, s.ax).toFixed(2)} g`);
@@ -398,13 +486,13 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     if (S.t < 0) setPill(l, 'trac', 'On the brake', 'neutral');
     else if (S.t < 0.001) setPill(l, 'trac', 'Staged', 'neutral');
     else if (l.sum.t60 && S.t >= l.sum.t60) {
-      const q = l.sum.t60 - best < 0.0015;
-      setPill(l, 'trac', `${q ? 'Quickest · ' : '60 ft · '}${l.sum.t60.toFixed(3)} s`, q ? 'good' : 'neutral');
+      const q = S.lanes.length > 1 && l.sum.t60 - best < 0.0015;
+      setPill(l, 'trac', `${q ? 'Best · ' : '60 ft · '}${l.sum.t60.toFixed(3)} s`, q ? 'good' : 'neutral');
     }
     else if (s.slip > 0.2) setPill(l, 'trac', 'Spinning', 'critical');
     else setPill(l, 'trac', 'Hooked', 'good');
     let b = 'Level';
-    if (s.frontLift > 0.1) b = 'Front tires up';
+    if (s.frontLift > 0.1) b = 'Front up';
     else if (s.sr > 0.3) b = S.t < 0 ? 'Loading up' : 'Separating';
     else if (s.sr < -0.3) b = 'Squatting';
     setPill(l, 'body', b, 'neutral');
@@ -651,12 +739,6 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       b.addEventListener('click', () => { S.metric = M.key; save(); $$('#metric-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === S.metric))); renderChart(); });
       box.append(b);
     }
-    const lg = $('#chart-legend'); lg.textContent = '';
-    for (let i = 0; i < 4; i++) {
-      const sp = document.createElement('span'); const k = document.createElement('i'); k.style.background = `var(--s${i + 1})`;
-      const t = document.createElement('span'); t.dataset.lane = i;
-      sp.append(k, t); lg.append(sp);
-    }
   }
   function renderChart() {
     if (!S.lanes.length || !S.lanes[0].rec) return;
@@ -778,7 +860,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
         ['Anti-squat at the line', l => `${Math.round(l.sum.holdAs)}%`, l => 'after loading up'],
       ] : []),
       ['Biggest launch hit that hooks', hookTxt, l => (l.sum.hookG > 0 && l.sum.hookG < 2.6 ? `${fmtInt(l.sum.hookG * W)} lb at the tires` : `this run: ${(+S.form.launchG).toFixed(2)} g`)],
-      ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => l.sum.t60 && l.sum.t60 - best < 0.0015],
+      ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => L.length > 1 && l.sum.t60 && l.sum.t60 - best < 0.0015],
       ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
       ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
       ['Peak rear tire load', l => `${fmtInt(l.sum.peakNr)} lb`, l => `at ${l.sum.peakNrT.toFixed(2)} s`],
@@ -815,7 +897,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const d = document.createElement('div'); d.className = 'read';
       const bar = document.createElement('div'); bar.className = 'bar'; bar.style.background = `var(--s${i + 1})`;
       const body = document.createElement('div');
-      const h = document.createElement('h3'); h.textContent = `${Math.round(l.as)}% anti-squat`;
+      const h = document.createElement('h3'); h.textContent = `${Math.round(l.as)}% anti-squat${l.bars ? ', from your bars' : ''}`;
       const p = document.createElement('p'); p.textContent = describe(l, maxDip, best);
       body.append(h, p); d.append(bar, body); reads.append(d);
     });
@@ -833,8 +915,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     else out.push('The tires hook without spinning.');
     if (s.maxLift > 0.1) out.push(`Front tires come up ${s.maxLift.toFixed(1)} in, highest at ${s.maxLiftT.toFixed(2)} s.`);
     else out.push('The front tires stay on the track.');
-    if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load, the biggest swing of the four. On a marginal track that swing is where tire shake starts.`);
-    if (s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
+    if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On a marginal track that swing is where tire shake starts.`);
+    if (S.lanes.length > 1 && s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
     if (s.hookG != null && s.hookG > 0 && s.hookG < 2.6) {
       const g = +S.form.launchG;
       out.push(s.hookG >= g
@@ -1005,10 +1087,28 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     let deb = null;
     const onForm = () => {
       $('#launchG-out').textContent = `${(+$('#launchG').value).toFixed(2)} g`;
-      syncStagingFields(readForm());
+      const f = readForm();
+      syncStagingFields(f); updateLaneCalcs(f);
       clearTimeout(deb); deb = setTimeout(() => { S.form = readForm(); updateChip(); save(); simulate(); }, 180);
     };
     $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });
+    // lanes on screen (the same buttons sit in the Setup sheet and in the playback options)
+    $$('.lanecount button').forEach(b => b.addEventListener('click', () => {
+      const n = +b.dataset.v; if (n === S.form.count) return;
+      S.form = { ...readForm(), count: n }; syncLaneSets(S.form); save(); simulate();
+    }));
+    // each lane: plain anti-squat % or its own bars
+    $('#as-inputs').addEventListener('click', e => {
+      const b = e.target.closest('.mode-seg button'); if (!b) return;
+      const i = +b.closest('.lane-set').dataset.i, mode = b.dataset.mode;
+      const f = readForm(); if (f.mode[i] === mode) return;
+      // switching to bars starts from the layout that gives this lane's current %
+      if (mode === 'bars' && f.bars[i].fromPct !== false) {
+        f.bars[i] = { ...SIM.barsFromAs(toParams(f), f.as[i]), fromPct: false };
+        for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = f.bars[i][k];
+      }
+      f.mode[i] = mode; S.form = f; syncLaneSets(f); save(); simulate();
+    });
     $('#setup').addEventListener('submit', e => e.preventDefault());
     $('#preset').addEventListener('change', () => {
       const key = $('#preset').value, pr = PRESETS[key];
@@ -1016,7 +1116,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       writeForm(f);
       onForm();
     });
-    $('#reset').addEventListener('click', () => { S.form = JSON.parse(JSON.stringify(FORM_DEFAULTS)); writeForm(S.form); updateChip(); save(); simulate(); });
+    $('#reset').addEventListener('click', () => { S.form = ensureLanes(JSON.parse(JSON.stringify(FORM_DEFAULTS))); writeForm(S.form); updateChip(); save(); simulate(); });
     document.addEventListener('keydown', e => {
       if (e.code !== 'Space' || e.repeat) return;
       const tag = (e.target.tagName || '').toLowerCase();
@@ -1047,9 +1147,10 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   function start(data) {
     const saved = (data && Object.keys(data).length) ? data : (store.get() || {});
     if (saved.form && Array.isArray(saved.form.as) && saved.form.as.length === 4) S.form = { ...S.form, ...saved.form };
+    ensureLanes(S.form);
     for (const k of ['speed', 'exag', 'geo', 'metric']) if (saved[k] !== undefined) S[k] = saved[k];
     if (!METRICS.some(m => m.key === S.metric)) S.metric = 'Nr';
-    readColors(); buildAsInputs(); buildLanes(); buildMetricTabs(); buildLegendKeys(); buildDiagram();
+    readColors(); buildAsInputs(); buildLanes(S.form.count); buildMetricTabs(); buildLegendKeys(); buildDiagram();
     writeForm(S.form); syncControls(); wire();
     setView(data && data.view ? data.view : 'launch');
     sizeLanes();
@@ -1057,7 +1158,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     worker = makeWorker();
     if (data && typeof data.t === 'number') S.t = clamp(data.t, S.tMin, S.tMax);
     else {
-      const l4 = S.lanes[3].sum;
+      const l4 = S.lanes[S.lanes.length - 1].sum;
       S.t = l4.maxLift > 0.1 ? clamp(Math.round(l4.maxLiftT / REC_DT) * REC_DT, 0.3, 0.6) : 0.42;
     }
     S.dirty = true;
