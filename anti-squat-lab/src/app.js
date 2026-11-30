@@ -494,7 +494,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       as.append(asText, small);
       const gear = document.createElement('div'); gear.className = 'seg lane-gear'; gear.setAttribute('role', 'group'); gear.setAttribute('aria-label', `Lane ${i + 1} leaves in`);
       for (const g of [1, 2, 3]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.gear = g; b.textContent = ORD[g]; gear.append(b); }
-      name.append(key, as, gear);
+      const step = (d, txt, lab) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'as-step'; b.dataset.d = d; b.textContent = txt; b.setAttribute('aria-label', `Lane ${i + 1} anti-squat ${lab} 2%`); return b; };
+      name.append(key, step(-2, '\u2212', 'down'), as, step(2, '+', 'up'), gear);
       const pills = document.createElement('div'); pills.className = 'pills';
       const mk = () => { const p = document.createElement('span'); p.className = 'pill'; const d = document.createElement('i'); const b = document.createElement('b'); b.style.fontWeight = '600'; p.append(d, b); pills.append(p); return { p, b }; };
       const trac = mk(), body = mk();
@@ -1170,8 +1171,9 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   // so Confirm doesn't undo them), and the lanes re-run once the taps stop.
   let quickTimer = 0;
   function quickSet(mutate) {
-    S.form = { ...S.form, startGear: [...S.form.startGear] }; mutate(S.form);
-    if (S.draft) { S.draft = { ...S.draft, startGear: [...S.draft.startGear] }; mutate(S.draft); }
+    const copy = f => ({ ...f, startGear: [...f.startGear], as: [...f.as], mode: [...f.mode] });
+    S.form = copy(S.form); mutate(S.form);
+    if (S.draft) { S.draft = copy(S.draft); mutate(S.draft); }
     writeForm(S.draft || S.form); if (S.draft) setDraft(S.draft);
     syncQuick(); updateChip(); save();
     clearTimeout(quickTimer); quickTimer = setTimeout(() => simulate(), 450);
@@ -1183,9 +1185,16 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $$('#q-brake button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === f.launchMode)));
     $('#q-track').value = f.track;
     const nG = parseGears(f.gears).length || 4;
-    S.lanes.forEach((l, i) => l.el.art.querySelectorAll('.lane-gear button').forEach(b => {
-      b.setAttribute('aria-pressed', String(+b.dataset.gear === f.startGear[i])); b.disabled = +b.dataset.gear > nG;
-    }));
+    S.lanes.forEach((l, i) => {
+      l.el.art.querySelectorAll('.lane-gear button').forEach(b => {
+        b.setAttribute('aria-pressed', String(+b.dataset.gear === f.startGear[i])); b.disabled = +b.dataset.gear > nG;
+      });
+      // show the new % straight away; the run that follows fills in the rest
+      if (f.mode[i] === 'pct' && l.el.asText.textContent !== `${Math.round(f.as[i])}%`) {
+        l.el.asText.textContent = `${Math.round(f.as[i])}%`;
+        l.el.asSmall.textContent = 'anti-squat'; l.el.asSmall.dataset.short = 'AS';
+      }
+    });
   }
   function wireQuick() {
     $$('#quick .qbtn').forEach(b => b.addEventListener('click', () => {
@@ -1198,6 +1207,16 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $$('#q-brake button').forEach(b => b.addEventListener('click', () => { if (b.dataset.v !== S.form.launchMode) quickSet(f => { f.launchMode = b.dataset.v; }); }));
     $('#q-track').addEventListener('change', e => { const v = e.target.value; quickSet(f => { f.track = v; }); });
     $('#lanes').addEventListener('click', e => {
+      const st = e.target.closest('.as-step');
+      if (st) {
+        const i = +st.closest('.lane').dataset.i, d = +st.dataset.d;
+        quickSet(f => {
+          // a "My bars" lane turns into a plain % lane, starting from what its bars work out to
+          if (f.mode[i] === 'bars') { f.as[i] = Math.round(SIM.build(toParams(f), { bars: f.bars[i] }).asPct); f.mode[i] = 'pct'; }
+          f.as[i] = clamp(Math.round(f.as[i] + d), 0, 300);
+        });
+        return;
+      }
       const b = e.target.closest('.lane-gear button'); if (!b || b.disabled) return;
       const i = +b.closest('.lane').dataset.i, g = +b.dataset.gear;
       if (S.form.startGear[i] !== g) quickSet(f => { f.startGear[i] = g; });

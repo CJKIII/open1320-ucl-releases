@@ -2,11 +2,12 @@
 
 ## New in this build
 
-- **Launch bar on the Launch screen.** Change launch rpm and 2-step boost with − and +, switch foot brake or transbrake, and pick the track prep without going into Setup. The lanes re-run half a second after you stop tapping.
-- **1st / 2nd / 3rd on each lane**, right on the Launch screen.
+- **Anti-squat − / + on each lane**, right on the Launch screen, 2% a tap. A **My bars** lane switches to a plain % starting from what its bars work out to.
 
 ## Also in recent builds
 
+- **Launch bar on the Launch screen.** Change launch rpm and 2-step boost with − and +, switch foot brake or transbrake, and pick the track prep without going into Setup. The lanes re-run half a second after you stop tapping.
+- **1st / 2nd / 3rd on each lane**, right on the Launch screen.
 - **Launch rpm and boost.** In Setup → Launch, put in your 2-step rpm and the boost it builds there. With full boost and the rpm it's all in by (Engine and gearing), the app works out the hit off the line from the converter and gears. The note under the boost box shows it in 1st, 2nd and 3rd.
 - **Leave in 1st, 2nd or 3rd**, per lane: Setup → Lanes → **Leaves in**.
 - **What hooks:** the Results tab shows the most 2-step boost each lane takes at your launch rpm, and the highest launch rpm it takes on your boost.
