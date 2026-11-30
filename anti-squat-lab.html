@@ -1616,7 +1616,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#metric-desc').textContent = M.desc;
     $$('#chart-legend span[data-lane]').forEach(el => { el.textContent = `${Math.round(S.lanes[+el.dataset.lane].as)}% anti-squat`; });
     const wrap = $('#chart-wrap'), svg = $('#chart');
-    if (!wrap.clientWidth) { chart.stale = true; return; }
+    // hidden behind another tab: drop the old playhead and dots (they belong to the old lanes)
+    if (!wrap.clientWidth) { chart.stale = true; chart.els = {}; return; }
     chart.stale = false;
     const W = Math.max(280, wrap.clientWidth), H = W < 520 ? 220 : 270;
     const m = chart.m; m.l = W < 520 ? 46 : 54;
@@ -1708,7 +1709,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     tt.style.top = '8px';
   }
   function updatePlayhead() {
-    if (!chart.els.play) return;
+    if (!chart.els.play || chart.els.dots.length !== S.lanes.length) return;
     const x = chart.X(S.t);
     chart.els.play.setAttribute('x1', x); chart.els.play.setAttribute('x2', x);
     S.lanes.forEach((l, i) => {
@@ -1838,6 +1839,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   }
   let lastNow = performance.now();
   function frame(now) {
+    // book the next frame first: an error while drawing must never stop playback for good
+    requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
     if (S.playing) {
       const before = S.t;
@@ -1847,8 +1850,10 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       if (S.t >= S.tMax) { S.t = S.tMax; setPlaying(false); }
       S.dirty = true;
     }
-    if (S.dirty) { S.dirty = false; drawAll(); }
-    requestAnimationFrame(frame);
+    if (S.dirty) {
+      S.dirty = false;
+      try { drawAll(); } catch (err) { if (window.console) console.error(err); }
+    }
   }
 
   // ------------------------------------------------------------ views (phone tabs)
