@@ -380,6 +380,7 @@
   const pending = new Map();
   function jobLocal(kind, p, asList, opts) {
     if (kind === 'hook') return asList.map(as => SIM.hookLimit(p, as, opts));
+    if (kind === 'suggest') return asList.map(g => SIM.suggest(p, g, opts));
     return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip }; });
   }
   function makeWorker() {
@@ -388,6 +389,7 @@
       const src = `const SIM=(${simFactory.toString()})();
 onmessage=function(e){var d=e.data;try{var out=d.kind==='hook'
   ?d.asList.map(function(as){return SIM.hookLimit(d.p,as,d.opts);})
+  :d.kind==='suggest'?d.asList.map(function(g){return SIM.suggest(d.p,g,d.opts);})
   :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip};});
 postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
@@ -408,7 +410,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     const id = ++jobSeq;
     if (!worker || workerBroken) {
       // main-thread fallback: let the frame paint before the heavier hook search
-      return new Promise(resolve => setTimeout(() => resolve(jobLocal(kind, p, asList, opts)), kind === 'hook' ? 60 : 0));
+      return new Promise(resolve => setTimeout(() => resolve(jobLocal(kind, p, asList, opts)), kind === 'run' ? 0 : 60));
     }
     return new Promise(resolve => {
       pending.set(id, { kind, p, asList, opts, resolve });
@@ -1196,7 +1198,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     S.form = copy(S.form); mutate(S.form);
     if (S.draft) { S.draft = copy(S.draft); mutate(S.draft); }
     writeForm(S.draft || S.form); if (S.draft) setDraft(S.draft);
-    syncQuick(); updateChip(); save();
+    syncQuick(); updateChip(); save(); staleSuggest();
     clearTimeout(quickTimer); quickTimer = setTimeout(() => simulate(), 450);
   }
   function syncQuick() {
@@ -1217,7 +1219,70 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       }
     });
   }
+  // ------------------------------------------------------------ suggested setup
+  // For your launch rpm, staging, track and car in the gear you pick: the anti-squat and 2-step boost
+  // (right at the spin edge) with the quickest 60 ft. "Put on lane 1" loads it.
+  const SG = { gear: 1, result: null, seq: 0 };
+  function syncSgGear() { $$('#sg-gear button').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.gear === SG.gear)); b.disabled = +b.dataset.gear > (parseGears(S.form.gears).length || 4); }); }
+  function staleSuggest() {
+    if (!SG.result) return;
+    SG.result = null; SG.seq++;
+    $('#sg-out').textContent = 'The setup changed. Tap Find best again.';
+    $('#sg-table').hidden = true; $('#sg-apply').hidden = true;
+  }
+  function runSuggest() {
+    const f = S.form, seq = ++SG.seq, gear = SG.gear;
+    const brake = f.launchMode === 'foot' ? 'the foot brake' : 'the transbrake';
+    $('#sg-run').disabled = true; $('#sg-run').textContent = 'Working…';
+    $('#sg-out').textContent = `Trying anti-squat 60% to 180% at ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]}…`;
+    $('#sg-table').hidden = true; $('#sg-apply').hidden = true;
+    runJob('suggest', toParams(f), [gear], simOpts(f)).then(out => {
+      if (seq !== SG.seq) return;
+      $('#sg-run').disabled = false; $('#sg-run').textContent = 'Find best';
+      const r = out[0], b = r.best;
+      SG.result = b ? { ...b, gear } : null;
+      if (!b) {
+        $('#sg-out').textContent = `At ${fmtInt(f.launchRpm)} rpm in ${ORD[gear]} it spins even with no boost on the 2-step at every anti-squat. Bring the launch rpm down or leave in a taller gear.`;
+        return;
+      }
+      const boost = b.top ? `all ${fmtPsi(b.psi)} psi` : `${fmtPsi(b.psi)} psi`;
+      const warn = [];
+      if (b.dipPct > 25) warn.push(`it gives back ${Math.round(b.dipPct)}% of its tire load right after the hit, which is where tire shake starts`);
+      if (b.lift > 3) warn.push(`the front comes up ${b.lift.toFixed(1)} in`);
+      const out1 = $('#sg-out'); out1.textContent = '';
+      const strong = t => { const e = document.createElement('b'); e.textContent = t; return e; };
+      out1.append(`At ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]}: `, strong(`${b.as}% anti-squat`), ' with ', strong(`${boost} on the 2-step`),
+        `, ${b.t60.toFixed(3)} to 60 ft. That boost is right at the spin edge${b.top ? ' (it hooks with full boost)' : ''}.`
+        + (warn.length ? ` Watch it: ${warn.join(', and ')}. The model's tire forgives a hard hit more than a real radial, so if it shakes, come down on anti-squat.` : ''));
+      // the anti-squat steps around the winner, with the boost each takes
+      const tbl = $('#sg-table'); tbl.textContent = '';
+      for (const h of ['Anti-squat', 'Boost', '60 ft', 'Gives back']) { const d = document.createElement('span'); d.className = 'h'; d.textContent = h; tbl.append(d); }
+      const rows = r.all.filter(a => a.t60).sort((x, y) => x.t60 - y.t60).slice(0, 5).sort((x, y) => x.as - y.as);
+      for (const a of rows) for (const t of [`${a.as}%`, `${fmtPsi(a.psi)} psi`, a.t60.toFixed(3), `${Math.round(a.dipPct)}%`]) {
+        const d = document.createElement('span'); d.textContent = t; if (a === b) d.className = 'best'; tbl.append(d);
+      }
+      tbl.hidden = false;
+      $('#sg-apply').textContent = `Put on lane 1: ${b.as}% in ${ORD[gear]}, ${fmtPsi(b.psi)} psi for all lanes`;
+      $('#sg-apply').hidden = false;
+    });
+  }
+  function wireSuggest() {
+    $('#sg-toggle').addEventListener('click', () => {
+      const open = $('#suggest').hidden;
+      $('#suggest').hidden = !open; $('#sg-toggle').setAttribute('aria-expanded', String(open));
+      if (open) { SG.gear = S.form.startGear[0] || 1; syncSgGear(); }
+    });
+    $$('#sg-gear button').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; SG.gear = +b.dataset.gear; syncSgGear(); staleSuggest(); }));
+    $('#sg-run').addEventListener('click', runSuggest);
+    $('#sg-apply').addEventListener('click', () => {
+      const b = SG.result; if (!b) return;
+      quickSet(f => { f.mode[0] = 'pct'; f.as[0] = b.as; f.startGear[0] = b.gear; f.launchBoost = b.psi; });
+      $('#sg-out').textContent = `Lane 1 is now ${b.as}% anti-squat in ${ORD[b.gear]}, and the 2-step is at ${fmtPsi(b.psi)} psi for every lane.`;
+      $('#sg-table').hidden = true; $('#sg-apply').hidden = true;
+    });
+  }
   function wireQuick() {
+    wireSuggest();
     $$('#quick .qbtn').forEach(b => b.addEventListener('click', () => {
       const k = b.closest('.qstep').dataset.k, d = +b.dataset.d;
       quickSet(f => {
@@ -1261,7 +1326,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   function confirmSetup() {
     const f = readForm();
     S.draft = null; S.form = f;
-    writeForm(f); updateChip(); syncQuick(); save(); simulate(); syncPending(); buzz(15);
+    writeForm(f); updateChip(); syncQuick(); staleSuggest(); save(); simulate(); syncPending(); buzz(15);
   }
 
   // ------------------------------------------------------------ persistence

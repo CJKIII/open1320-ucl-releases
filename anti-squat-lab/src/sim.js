@@ -290,6 +290,46 @@ function simFactory() {
     rpm.hold = hold;
     return { psi: search('launchBoost', 0, m.bPk), rpm };
   }
+  // Suggested launch for the gear, launch rpm and staging in p/opts: for each anti-squat, the most 2-step boost
+  // that still hooks (right at the spin edge), then the quickest 60 ft of those. Coarse 10% steps, then 2%
+  // steps around the best. best is null when it spins even at 0 psi at every anti-squat.
+  function suggest(p, gear, opts) {
+    const oh = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400, pass: false });
+    const o60 = Object.assign({}, opts, { tEnd: 3.5, stopFt: 61, pass: false });
+    const bPk = build(p, 0).bPk;
+    const tryAs = as => {
+      const spec = { as, gear };
+      const hooks = psi => spinTime(run(Object.assign({}, p, { launchBoost: psi }), spec, oh).rec) < 0.05;
+      let psi, top = false;
+      if (hooks(bPk)) { psi = bPk; top = true; }
+      else if (!hooks(0)) return { as, psi: null, t60: null };
+      else {
+        let lo = 0, hi = bPk;
+        for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (hooks(mid)) lo = mid; else hi = mid; }
+        psi = Math.floor(lo * 10) / 10;
+      }
+      const r = run(Object.assign({}, p, { launchBoost: psi }), spec, o60);
+      // warning signs the model's forgiving tire doesn't punish: load given back after the hit, front lift
+      let pk = 0, pkT = 0, lift = 0, dip = Infinity;
+      for (const s of r.rec) if (s.t >= 0 && s.t <= 1.2) { if (s.Nr > pk) { pk = s.Nr; pkT = s.t; } if (s.frontLift > lift) lift = s.frontLift; }
+      for (const s of r.rec) if (s.t > pkT && s.t < pkT + 0.35) dip = Math.min(dip, s.Nr);
+      return { as, psi, top, t60: r.t60, dipPct: Number.isFinite(dip) && pk ? (pk - dip) / pk * 100 : 0, lift };
+    };
+    const seen = new Map();
+    const get = as => { if (!seen.has(as)) seen.set(as, tryAs(as)); return seen.get(as); };
+    // quickest 60 ft; anything within 0.002 s of it counts as a tie, and a tie goes to the one that gives
+    // back the least tire load after the hit (then the lower anti-squat) - easiest on a real tire
+    const pick = () => {
+      const ok = [...seen.values()].filter(r => r.t60); if (!ok.length) return null;
+      const t = Math.min(...ok.map(r => r.t60));
+      return ok.filter(r => r.t60 <= t + 0.002).sort((x, y) => (x.dipPct - y.dipPct) || (x.as - y.as))[0];
+    };
+    for (let as = 60; as <= 180; as += 10) get(as);
+    let best = pick();
+    if (best) for (let as = Math.max(0, best.as - 8); as <= best.as + 8; as += 2) get(as);
+    best = pick();
+    return { best, gear, all: [...seen.values()].sort((a, b) => a.as - b.as) };
+  }
   // The hit off the line in a gear: the stalled converter's pull at the launch rpm, 2:1, through the gears.
   // holdRpm: where the engine settles on 2-step boost before more boost comes (it flashes up to it, or sags).
   function launchInfo(p, gearNo) {
@@ -309,7 +349,7 @@ function simFactory() {
     return { lLen: r(len(m.la, m.lb)), lAxle: r(m.la.y), lFrame: r(m.lb.y), uLen: r(len(m.ua, m.ub)), uAxle: r(m.ua.y), uFrame: r(m.ub.y) };
   }
 
-  return { run, build, bodyPt, geometry, spinTime, hookLimit, launchInfo, barsFromAs, IN, FT };
+  return { run, build, bodyPt, geometry, spinTime, hookLimit, suggest, launchInfo, barsFromAs, IN, FT };
 }
 const SIM = simFactory();
 if (typeof module !== 'undefined') module.exports = SIM;

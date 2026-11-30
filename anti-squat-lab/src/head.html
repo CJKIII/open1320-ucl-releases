@@ -183,6 +183,20 @@ button { font-family: inherit; }
 #q-brake button { font-family: var(--font-body); }
 .quick select { min-height: 38px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: 500 var(--step--1)/1 var(--font-body); padding: 0 10px; }
 .lane-gear { margin-left: 4px; }
+.sg-toggle { font-family: var(--font-body); }
+.sg-toggle[aria-expanded="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.suggest { flex: 1 1 100%; display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.suggest[hidden] { display: none; }
+.sg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sg-row .sg-run { font-size: 1rem; padding: 9px 16px; margin-left: auto; }
+.sg-run:disabled { opacity: 0.6; cursor: progress; }
+#sg-out { margin: 0; color: var(--ink-2); }
+#sg-out b { color: var(--ink); font-weight: 700; }
+.sg-table { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 2px 18px; font: 500 0.82rem/1.35 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.sg-table[hidden] { display: none; }
+.sg-table .h { font: 600 0.66rem/1.3 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.sg-table .best { color: var(--good); font-weight: 700; }
+#sg-apply { justify-self: start; font-family: var(--font-body); }
 .as-step { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: 600 1.05rem/1 var(--font-body); padding: 0; cursor: pointer; touch-action: manipulation; flex: none; }
 .as-step:active { transform: translateY(1px); }
 .lane-gear button { min-width: 0; min-height: 28px; padding: 4px 7px; font-size: 0.72rem; }
@@ -377,6 +391,8 @@ legend { padding: 0; margin-bottom: 2px; }
   #q-brake button { flex: 1; min-height: 36px; }
   .quick select { min-height: 36px; flex: 0 0 auto; }
   .lane-gear button { min-height: 26px; padding: 3px 6px; font-size: 0.64rem; }
+  .sg-toggle { flex: 1 1 100%; min-height: 36px; }
+  .sg-table { gap: 1px 12px; font-size: 0.76rem; }
   .as-step { width: 28px; height: 28px; }
   .lane-head .lane-name { gap: 5px; }
   /* the name row holds the anti-squat and gear buttons, so the status pills get their own row */
@@ -530,6 +546,19 @@ legend { padding: 0; margin-bottom: 2px; }
         <select id="q-track" aria-label="Track prep">
           <option value="2.2">Sticky prep</option><option value="1.9">Good prep</option><option value="1.6">Marginal</option><option value="1.2">Street</option>
         </select>
+        <button type="button" class="btn sg-toggle" id="sg-toggle" aria-expanded="false" aria-controls="suggest">Suggest a setup</button>
+        <div class="suggest" id="suggest" hidden>
+          <div class="sg-row">
+            <span class="label">Leaving in</span>
+            <div class="seg" id="sg-gear" role="group" aria-label="Gear to suggest for">
+              <button type="button" data-gear="1">1st</button><button type="button" data-gear="2">2nd</button><button type="button" data-gear="3">3rd</button>
+            </div>
+            <button type="button" class="btn btn-go sg-run" id="sg-run">Find best</button>
+          </div>
+          <p class="note" id="sg-out">Keeps your launch rpm, foot brake or transbrake, track and car. Tries anti-squat from 60% to 180%, finds the most 2-step boost that still hooks at each, and picks the quickest 60 ft.</p>
+          <div class="sg-table" id="sg-table" hidden></div>
+          <button type="button" class="btn" id="sg-apply" hidden>Put on lane 1</button>
+        </div>
       </section>
 
       <section class="lanes" id="lanes" aria-label="Launch lanes"></section>
