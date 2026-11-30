@@ -685,11 +685,18 @@ legend { padding: 0; margin-bottom: 2px; }
             <p class="note" id="launch-note"></p></div>
           <div class="field"><label for="track">Track</label>
             <select id="track">
-              <option value="2.2">Sticky prep, drag radials</option>
+              <option value="2.2">Sticky prep</option>
               <option value="1.9">Good prep</option>
               <option value="1.6">Marginal prep</option>
               <option value="1.2">Street, no prep</option>
             </select></div>
+          <div class="field"><label for="tireType">Rear tires</label>
+            <select id="tireType">
+              <option value="softwall">M/T slicks, soft wall</option>
+              <option value="stiffwall">Slicks, stiff wall</option>
+              <option value="radial">Drag radials</option>
+            </select>
+            <p class="note">Soft walls wrap up and take the hit slowly. Radials barely wrap, so they bite hard and shake sooner when the load comes back off.</p></div>
           <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" inputmode="decimal" id="rearTireDia" min="24" max="34" step="0.5"></div>
         </fieldset>
         <fieldset>
@@ -907,10 +914,12 @@ legend { padding: 0; margin-bottom: 2px; }
           <h2>What the model includes</h2>
           <ul>
             <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
-            <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+            <li>Tire grip follows a slip curve that peaks near 18% slip on soft-wall slicks, 15% on stiff walls and 10% on radials. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+            <li>Sidewalls and axles: the rims wind the tread up through the axle shafts and the sidewalls before it pulls. A soft wall winds up several times further than a radial, so it takes the hit more slowly.</li>
+            <li>Tire shake is a rule of thumb, not physics: a launch counts as shaking when the tire gives back more than 20% of its peak load (24% stiff wall, 30% radial) within 0.35 s of the hit while it's working at its limit. Suggest and the hook limits treat shake like spin.</li>
             <li>The launch hit comes from the converter. Its K factor is set from your flash stall on full boost; stalled at your launch rpm it pulls (rpm/K)&sup2; off the engine and multiplies it 2:1, fading to 1:1 as it couples. It ramps in over 70 ms. The engine's torque (your rwhp curve, scaled by boost) flashes it up from there, and boost follows a line from your 2-step psi to full boost at your full-boost rpm, about a quarter second behind. Off the foot brake, it starts from the push already held at the line.</li>
             <li>Foot-brake staging: the push held at the line is the part your rear brakes don't absorb, capped at what the front tires can hold (90% of front weight). Front anti-dive is taken as zero, so the front stays put on the brake. Measure your real rear lift on the brake and adjust the push until the lane matches it.</li>
-            <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
+            <li>Not modeled: wheelie bars, tire growth, roll and pinion angle. The shake limits are guesses from racers' rules of thumb, not measured on your tires.</li>
             <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
             <li>Fonts: Barlow Condensed and IBM Plex, SIL Open Font License 1.1.</li>
           </ul>
@@ -954,6 +963,23 @@ function simFactory() {
   const G = 9.80665, IN = 0.0254, LBF = 4.448222, LBM = 0.45359237, FT = 0.3048;
   const LBF_IN = LBF / IN; // lbf/in -> N/m
 
+  // Rear tire construction. The sidewalls, with the axle shafts in series, are a torsion spring between the
+  // driveline and the tread: they wind up on the hit and unwind after. A tread that stays planted rides that
+  // spring out; one that's pushed past its peak slip feeds it, and the driveline rocks on the sidewalls
+  // (tire shake). kSide: both sidewalls, N m/rad. zT: damping in the wind-up (bias-ply carcass rubs, radial
+  // belts don't). Jt: tread ring, kg m^2 for both. sigma: contact patch relaxation length, m. sp, slide,
+  // decay: slip curve (peak slip, sliding grip as a share of peak, how fast grip falls past the peak).
+  // kV, cV: vertical rate against the base tire, and vertical damping ratio.
+  // shakeDip: shake check, the most rear load (share of the peak) the tire takes coming back off it right
+  // after the hit while it's working at its limit. That's a rule of thumb from how drag tires behave, not
+  // something the physics here works out: past it the wound-up sidewall lets go and the tire shakes.
+  const TIRES = {
+    softwall: { kSide: 32000, zT: 0.18, Jt: 1.6, sigma: 0.14, sp: 0.18, slide: 0.78, decay: 0.35, kV: 0.85, cV: 0.12, shakeDip: 0.20 },
+    stiffwall: { kSide: 64000, zT: 0.11, Jt: 1.6, sigma: 0.12, sp: 0.15, slide: 0.74, decay: 0.28, kV: 1.0, cV: 0.09, shakeDip: 0.24 },
+    radial: { kSide: 100000, zT: 0.05, Jt: 1.8, sigma: 0.10, sp: 0.10, slide: 0.65, decay: 0.16, kV: 1.15, cV: 0.06, shakeDip: 0.30 },
+  };
+  const K_AXLES = 20000; // N m/rad, both 31-spline axle shafts twisting
+
   // A lane spec is either a number (anti-squat %, bars solved from the IC length) or
   // { bars: { lLen, lAxle, lFrame, uLen, uAxle, uFrame } } in inches: each bar's side-view
   // length center to center, and its axle-end and frame-end pivot heights off the ground at
@@ -967,7 +993,8 @@ function simFactory() {
     const Wf = W * fw, Wr = W * (1 - fw);
     const muf = p.unsprungF * LBM, mur = p.unsprungR * LBM, ms = M - muf - mur;
     const Rr = p.rearTireDia / 2 * IN, Rf = p.frontTireDia / 2 * IN;
-    const ktr = p.rearTireK * LBF_IN, ktf = p.frontTireK * LBF_IN;
+    const tire = TIRES[p.tireType] || TIRES.softwall;
+    const ktr = p.rearTireK * tire.kV * LBF_IN, ktf = p.frontTireK * LBF_IN;
     const dr0 = Wr / ktr, df0 = Wf / ktf;
     const yr0 = Rr - dr0, yf0 = Rf - df0;
     const Fsf0 = Wf - muf * G, Fsr0 = Wr - mur * G;
@@ -1003,7 +1030,7 @@ function simFactory() {
       Fsf0, Fsr0, xs, hs, as_, bs, I, kf, kr,
       cfExt: p.frontExtZeta * ccf, cfComp: p.frontCompZeta * ccf,
       crExt: p.rearExtZeta * ccr, crComp: p.rearCompZeta * ccr,
-      ctr: 0.08 * 2 * Math.sqrt(ktr * mur), ctf: 0.08 * 2 * Math.sqrt(ktf * muf),
+      ctr: tire.cV * 2 * Math.sqrt(ktr * mur), ctf: 0.08 * 2 * Math.sqrt(ktf * muf),
       fExt: p.frontExt * IN, fComp: 2.0 * IN, rExt: p.rearExt * IN, rComp: p.rearComp * IN,
       kStop: 25000 * LBF_IN, cStop: 120 * LBF / IN,
       la, lb, ua, ub, icx, icy, tan0,
@@ -1017,8 +1044,12 @@ function simFactory() {
       fg: p.rearGear || 3.73, stall: p.stall || 4200, rpk: p.peakRpm || 6000, rshift: p.shiftRpm || 6300,
       cdA: (p.cd == null ? 0.38 : p.cd) * (p.area == null ? 22 : p.area) * 0.09290304,
       coupleRatio: p.coupleRatio, coupleV: p.coupleMph * 0.44704,
-      sigma: (p.relax || 0.3), cTire: p.cTire == null ? 6000 : p.cTire, decay: p.decay || 0.25,
-      mup: p.mu, slideRatio: p.slideRatio, sp: p.peakSlip,
+      sigma: tire.sigma, cTire: p.cTire == null ? 6000 : p.cTire, decay: tire.decay,
+      mup: p.mu, slideRatio: tire.slide, sp: tire.sp,
+      // sidewalls + axles in series, damped against the driveline's own inertia
+      kS: 1 / (1 / K_AXLES + 1 / tire.kSide), Jt: tire.Jt, kSide: tire.kSide, tireType: TIRES[p.tireType] ? p.tireType : 'softwall',
+      spinSlip: 1.33 * tire.sp, shakeDip: tire.shakeDip, // spinning: a third past the peak slip
+      cS: tire.zT * 2 * Math.sqrt(1 / (1 / K_AXLES + 1 / tire.kSide) * p.wheelInertia),
     };
   }
 
@@ -1098,6 +1129,8 @@ function simFactory() {
     let hold = null;
     let kap = 0;
     let t = -holdT, x = 0, v = 0, z = 0, zd = 0, th = 0, thd = 0, zf = 0, zfd = 0, zr = 0, zrd = 0, w = 0, wAng = 0;
+    // w: driveline and rims; wt: the tread; tw: how far the rims have wound ahead of the tread (axles + sidewalls)
+    let wt = 0, tw = 0, Tsw = 0;
     let ax = 0;
     const rec = [];
     let nextRec = -holdT, t60 = null, t30 = null;
@@ -1136,7 +1169,7 @@ function simFactory() {
       if (t < 0) { const u = Math.min(1, (t + holdT) / holdRamp); Tw = Fpre * m.Rr * u * u * (3 - 2 * u); }
       else Tw = Fpre * m.Rr + (TwEng - Fpre * m.Rr) * ramp;
       const slip = kap;
-      const kapd = ((w * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
+      const kapd = ((wt * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
       let Fx = muCurve(m, slip, Nr) * Nr + m.cTire * (Nr / m.Wr) * m.sigma * kapd;
       const Fcap = 1.05 * m.mup * Nr; if (Fx > Fcap) Fx = Fcap; if (Fx < -Fcap) Fx = -Fcap;
       const Froll = 0.012 * (Nf + Nr) * (v > 0.01 ? 1 : 0), Faero = 0.5 * 1.2 * m.cdA * v * v;
@@ -1157,7 +1190,9 @@ function simFactory() {
       const zdd = Fbody / m.ms, thdd = Mb / m.I;
       const zfdd = (Nf - Ff - m.muf * G) / m.muf;
       const zrdd = (Nr - Fr - Fly - m.mur * G) / m.mur;
-      const wd = (Tw - Fx * m.Rr) / m.J;
+      Tsw = m.kS * tw + m.cS * (w - wt); // torque the axles and sidewalls hand to the tread
+      const wd = (Tw - Tsw) / m.J;
+      const wtd = (Tsw - Fx * m.Rr) / m.Jt;
 
       if (t < 0) hold = { sr: sr / IN, sf: sf / IN, as: geo.tanPhi * m.L / m.h0 * 100, Nr: Nr / LBF, Nf: Nf / LBF, Fx: Fx / LBF };
       if (pass && t >= 0 && t >= nextTrace - 1e-12) {
@@ -1171,6 +1206,7 @@ function simFactory() {
           frontLift: Math.max(0, (zf - m.df0) / IN), as: geo.tanPhi * m.L / m.h0 * 100,
           ic: { x: geo.ic.x / IN, y: geo.ic.y / IN },
           dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN, rpm, gear: gear + 1, boost,
+          wrap: Tsw / m.kSide * 57.29578, // sidewall wrap, degrees
         });
         nextRec += recEvery;
       }
@@ -1182,6 +1218,8 @@ function simFactory() {
       zrd += zrdd * dt; zr += zrd * dt;
       kap += kapd * dt;
       w += wd * dt; if (w < 0) w = 0; wAng += w * dt;
+      wt += wtd * dt; if (wt < 0) wt = 0;
+      tw += (w - wt) * dt;
       if (t >= 0) {
         rpm += (Teng - Tc) / ENG_I * RPM * dt; if (rpm < 700) rpm = 700;
         const tgt = boostLine(m, rpm); // spools up in about a quarter second, bleeds off slower
@@ -1200,7 +1238,25 @@ function simFactory() {
       if (t > 0 && gear < m.gears.length - 1 && rpm >= m.rshift && t - shiftT > 0.4) { gear++; shiftT = t; }
       if (!pass && x >= stopFt * FT) break;
     }
-    return { m, rec, t60, t30, hold, slip: pass ? timeSlip(cross, trace) : null, trace: pass ? trace : null };
+    return { m, rec, t60, t30, hold, shake: shakeCheck(rec, m), slip: pass ? timeSlip(cross, trace) : null, trace: pass ? trace : null };
+  }
+  // Shake check (see TIRES): the hit's peak rear load in the first 0.6 s, then how much of it comes back off
+  // over the next 0.35 s while the tire works at 80% of its peak slip or more. t / ft: where it passes the limit.
+  function shakeCheck(rec, m) {
+    const o = { dip: 0, limit: m.shakeDip * 100, shakes: false, t: null, ft: null };
+    let pk = 0, pkT = 0;
+    for (const s of rec) { if (s.t < 0) continue; if (s.t > 0.6) break; if (s.Nr > pk) { pk = s.Nr; pkT = s.t; } }
+    if (!pk) return o;
+    let work = 0;
+    for (const s of rec) {
+      if (s.t <= pkT) continue;
+      if (s.t > pkT + 0.35) break;
+      const d = (pk - s.Nr) / pk * 100;
+      work = Math.max(work, s.slip / m.sp);
+      if (d > o.dip) o.dip = d;
+      if (!o.shakes && d > o.limit && work >= 0.8) { o.shakes = true; o.t = s.t; o.ft = s.x; }
+    }
+    return o;
   }
   const nn = v => (v == null ? null : v);
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -1215,54 +1271,66 @@ function simFactory() {
     };
   }
 
-  // Seconds of wheelspin (slip over 20%) in the first second after the green.
-  function spinTime(rec) {
+  // Seconds of wheelspin in the first second after the green: slip past thr (the tire's spinSlip; 0.2 if not given).
+  function spinTime(rec, thr) {
+    const k = thr || 0.2;
     let sp = 0;
-    for (const r of rec) { if (r.t > 1.0) break; if (r.t >= 0 && r.slip > 0.2) sp += 0.002; }
+    for (const r of rec) { if (r.t > 1.0) break; if (r.t >= 0 && r.slip > k) sp += 0.002; }
     return sp;
   }
-  // What this lane takes without spinning: the most 2-step boost at the launch rpm, and the highest
-  // launch rpm at the 2-step boost. Each is { v, top } (hooks all the way up) or { v, none } (spins at the bottom).
+  // How a launch run went: 'spin', 'shake' or 'ok'.
+  function launchStatus(r) {
+    if (spinTime(r.rec, r.m.spinSlip) >= 0.05) return 'spin';
+    return r.shake.shakes ? 'shake' : 'ok';
+  }
+  // What this lane takes without spinning or shaking: the most 2-step boost at the launch rpm, and the highest
+  // launch rpm at the 2-step boost. Each is { v, top } (hooks all the way up), { v, none, why } (fails at the
+  // bottom) or { v, why }; why says what stops it past v, 'spin' or 'shake'.
   function hookLimit(p, spec, opts) {
     const o = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400, pass: false });
-    const hooks = q => spinTime(run(Object.assign({}, p, q), spec, o).rec) < 0.05;
+    const status = q => launchStatus(run(Object.assign({}, p, q), spec, o));
     const search = (key, lo, hi) => {
-      if (hooks({ [key]: hi })) return { v: hi, top: true };
-      if (!hooks({ [key]: lo })) return { v: lo, none: true };
-      for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (hooks({ [key]: mid })) lo = mid; else hi = mid; }
-      return { v: lo };
+      const sHi = status({ [key]: hi });
+      if (sHi === 'ok') return { v: hi, top: true };
+      const sLo = status({ [key]: lo });
+      if (sLo !== 'ok') return { v: lo, none: true, why: sLo };
+      let why = sHi;
+      for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2, s = status({ [key]: mid }); if (s === 'ok') lo = mid; else { hi = mid; why = s; } }
+      return { v: lo, why };
     };
     // past the rpm the engine holds on this boost the converter pulls it straight back down,
     // so the rpm search stops there
     const m = build(p, spec), hold = Math.min(m.rshift, launchInfo(p, 1).holdRpm);
-    const rpm = hold > 1550 ? search('launchRpm', 1500, hold) : { v: hold, none: true };
+    const rpm = hold > 1550 ? search('launchRpm', 1500, hold) : { v: hold, none: true, why: 'spin' };
     rpm.hold = hold;
     return { psi: search('launchBoost', 0, m.bPk), rpm };
   }
   // Suggested launch for the gear, launch rpm and staging in p/opts: for each anti-squat, the most 2-step boost
-  // that still hooks (right at the spin edge), then the quickest 60 ft of those. Coarse 10% steps, then 2%
-  // steps around the best. best is null when it spins even at 0 psi at every anti-squat.
+  // that still hooks without spinning or shaking (right at the edge), then the quickest 60 ft of those. Coarse
+  // 10% steps, then 2% steps around the best. best is null when nothing hooks even at 0 psi. why: what stops
+  // each anti-squat ('spin' or 'shake') past its boost, or at 0 psi when psi is null.
   function suggest(p, gear, opts) {
     const oh = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400, pass: false });
     const o60 = Object.assign({}, opts, { tEnd: 3.5, stopFt: 61, pass: false });
     const bPk = build(p, 0).bPk;
     const tryAs = as => {
       const spec = { as, gear };
-      const hooks = psi => spinTime(run(Object.assign({}, p, { launchBoost: psi }), spec, oh).rec) < 0.05;
-      let psi, top = false;
-      if (hooks(bPk)) { psi = bPk; top = true; }
-      else if (!hooks(0)) return { as, psi: null, t60: null };
+      const status = psi => launchStatus(run(Object.assign({}, p, { launchBoost: psi }), spec, oh));
+      let psi, top = false, why = null;
+      const sTop = status(bPk);
+      if (sTop === 'ok') { psi = bPk; top = true; }
       else {
+        const s0 = status(0);
+        if (s0 !== 'ok') return { as, psi: null, t60: null, why: s0 };
         let lo = 0, hi = bPk;
-        for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (hooks(mid)) lo = mid; else hi = mid; }
+        why = sTop;
+        for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2, s = status(mid); if (s === 'ok') lo = mid; else { hi = mid; why = s; } }
         psi = Math.floor(lo * 10) / 10;
       }
       const r = run(Object.assign({}, p, { launchBoost: psi }), spec, o60);
-      // warning signs the model's forgiving tire doesn't punish: load given back after the hit, front lift
-      let pk = 0, pkT = 0, lift = 0, dip = Infinity;
-      for (const s of r.rec) if (s.t >= 0 && s.t <= 1.2) { if (s.Nr > pk) { pk = s.Nr; pkT = s.t; } if (s.frontLift > lift) lift = s.frontLift; }
-      for (const s of r.rec) if (s.t > pkT && s.t < pkT + 0.35) dip = Math.min(dip, s.Nr);
-      return { as, psi, top, t60: r.t60, dipPct: Number.isFinite(dip) && pk ? (pk - dip) / pk * 100 : 0, lift };
+      let lift = 0;
+      for (const s of r.rec) if (s.t >= 0 && s.t <= 1.2 && s.frontLift > lift) lift = s.frontLift;
+      return { as, psi, top, why, t60: r.t60, dipPct: r.shake.dip, dipLimit: r.shake.limit, lift };
     };
     const seen = new Map();
     const get = as => { if (!seen.has(as)) seen.set(as, tryAs(as)); return seen.get(as); };
@@ -1298,7 +1366,7 @@ function simFactory() {
     return { lLen: r(len(m.la, m.lb)), lAxle: r(m.la.y), lFrame: r(m.lb.y), uLen: r(len(m.ua, m.ub)), uAxle: r(m.ua.y), uFrame: r(m.ub.y) };
   }
 
-  return { run, build, bodyPt, geometry, spinTime, hookLimit, suggest, launchInfo, barsFromAs, IN, FT };
+  return { run, build, bodyPt, geometry, spinTime, launchStatus, hookLimit, suggest, launchInfo, barsFromAs, IN, FT };
 }
 const SIM = simFactory();
 if (typeof module !== 'undefined') module.exports = SIM;
@@ -1325,7 +1393,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
   // Leaves at 2,800 rpm on 5 psi off the foot brake.
   const PRESETS = {
     mine: {
-      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28,
+      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28, tireType: 'softwall', // M/T slicks, soft wall
       // rear: Strange S5248 single-adjustable (10 extension clicks, stud top) coilovers, 10 in 150 lb/in springs.
       // 18.71 / 12.2 are Strange's lengths; ride height is a guess about halfway in until measured on the Shock tab.
       rearShockExt: 18.71, rearShockCol: 12.2, rearShockRide: 15.25, rearClick: 5, clickOne: 'loose',
@@ -1389,7 +1457,8 @@ if (typeof module !== 'undefined') module.exports = SIM;
     'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area', 'peakBoost', 'fullBoostRpm'];
   // "2.48, 1.48, 1.00, 0.75" -> [2.48, 1.48, 1, 0.75]; anything unreadable is dropped
   const parseGears = txt => String(txt || '').split(/[\s,;\/]+/).map(parseFloat).filter(v => v > 0.3 && v < 8).slice(0, 8);
-  const SELECT_FIELDS = ['track', 'clickOne', 'frontShock', 'rearMount', 'launchMode'];
+  const SELECT_FIELDS = ['track', 'tireType', 'clickOne', 'frontShock', 'rearMount', 'launchMode'];
+  const TIRE_WORDS = { softwall: 'soft-wall slicks', stiffwall: 'stiff-wall slicks', radial: 'drag radials' };
 
   const S = {
     form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
@@ -1426,7 +1495,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
     return {
       ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, rwhp: f.rwhp,
       launchRpm: f.launchRpm, launchBoost: Math.min(f.launchBoost, f.peakBoost), peakBoost: f.peakBoost, fullBoostRpm: f.fullBoostRpm,
-      mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: clickZeta(f), frontExtZeta: fs.ext, frontCompZeta: fs.comp,
+      mu: +f.track, rearTireDia: f.rearTireDia, tireType: f.tireType, rearExtZeta: clickZeta(f), frontExtZeta: fs.ext, frontCompZeta: fs.comp,
       rearExt: Math.max(0.25, rearTravel(f).ext), rearComp: Math.max(0.25, rearTravel(f).comp),
       frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
       gears: parseGears(f.gears), rearGear: f.rearGear, stall: f.stall, peakRpm: f.peakRpm, shiftRpm: f.shiftRpm, cd: f.cd, area: f.area,
@@ -1640,8 +1709,10 @@ if (typeof module !== 'undefined') module.exports = SIM;
   function summarize(res, g) {
     const r = res.rec;
     const hold = res.hold || null;
+    const spinSlip = res.m.spinSlip || 0.2;
     const o = { pass: res.slip || {}, t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hook: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
-      peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
+      peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0, spinSlip,
+      shake: res.shake || { dip: 0, limit: 100, shakes: false, t: null } };
     for (const s of r) {
       if (s.t < 0) continue; // staging on the brake
       if (s.ax > o.peakG) { o.peakG = s.ax; o.peakGT = s.t; }
@@ -1649,30 +1720,31 @@ if (typeof module !== 'undefined') module.exports = SIM;
       if (s.Nr > o.peakNr) { o.peakNr = s.Nr; o.peakNrT = s.t; }
       o.maxSqu = Math.min(o.maxSqu, s.sr); o.maxRise = Math.max(o.maxRise, s.sr);
       if (s.frontLift > o.maxLift) { o.maxLift = s.frontLift; o.maxLiftT = s.t; }
-      if (s.t <= 1.0 && s.slip > 0.2) o.spinT += REC_DT;
+      if (s.t <= 1.0 && s.slip > spinSlip) o.spinT += REC_DT;
       if (s.t > 0.02) { o.asMin = Math.min(o.asMin, s.as); o.asMax = Math.max(o.asMax, s.as); }
     }
-    let dip = Infinity;
-    for (const s of r) if (s.t > o.peakNrT && s.t < o.peakNrT + 0.35) dip = Math.min(dip, s.Nr);
-    o.dipPct = Number.isFinite(dip) ? (o.peakNr - dip) / o.peakNr * 100 : 0;
+    o.dipPct = o.shake.dip; // the load the tire gives back after the hit (sim.js shakeCheck)
+    // same call as SIM.launchStatus: a spinning tire isn't shaking
+    o.status = o.spinT >= 0.05 ? 'spin' : o.shake.shakes ? 'shake' : 'ok';
     const s10 = r[Math.round((0.1 - r[0].t) / REC_DT)];
     if (s10) o.nr10 = s10.Nr;
     return o;
   }
-  function buildPuffs(rec) {
-    const puffs = [];
+  // Smoke and rubber start where the tire counts as spinning (thr: the tire's spinSlip, past its peak slip).
+  function buildPuffs(rec, thr) {
+    const puffs = [], k0 = thr * 1.1;
     for (let i = 0; i < rec.length; i += 4) {
       const s = rec[i];
-      if (s.t >= 0 && s.slip > 0.22 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - 0.22) / 0.6 + 0.3, 0.3, 1) });
+      if (s.t >= 0 && s.slip > k0 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - k0) / 0.6 + 0.3, 0.3, 1) });
     }
     return puffs;
   }
-  function buildRubber(rec) {
+  function buildRubber(rec, thr) {
     const segs = []; let cur = null;
     for (let i = 0; i < rec.length; i += 2) {
       const s = rec[i];
-      if (s.t >= 0 && s.slip > 0.2) {
-        const k = clamp((s.slip - 0.2) / 0.5 + 0.35, 0.35, 1);
+      if (s.t >= 0 && s.slip > thr) {
+        const k = clamp((s.slip - thr) / 0.5 + 0.35, 0.35, 1);
         if (!cur) { cur = { x0: s.x * 12 - 2, x1: s.x * 12 + 2, k }; segs.push(cur); }
         else { cur.x1 = s.x * 12 + 2; cur.k = Math.max(cur.k, k); }
       } else cur = null;
@@ -1686,7 +1758,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
   function jobLocal(kind, p, asList, opts) {
     if (kind === 'hook') return asList.map(as => SIM.hookLimit(p, as, opts));
     if (kind === 'suggest') return asList.map(g => SIM.suggest(p, g, opts));
-    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip }; });
+    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip, shake: r.shake }; });
   }
   function makeWorker() {
     try {
@@ -1695,7 +1767,7 @@ if (typeof module !== 'undefined') module.exports = SIM;
 onmessage=function(e){var d=e.data;try{var out=d.kind==='hook'
   ?d.asList.map(function(as){return SIM.hookLimit(d.p,as,d.opts);})
   :d.kind==='suggest'?d.asList.map(function(g){return SIM.suggest(d.p,g,d.opts);})
-  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip};});
+  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip,shake:r.shake};});
 postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       w.addEventListener('message', e => {
@@ -1739,7 +1811,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const res = out[i];
       l.as = res.m.asPct; l.bars = res.m.bars;
       l.rec = res.rec; l.g = geomInches(res.m); l.sum = summarize(res, l.g);
-      l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
+      l.puffs = buildPuffs(res.rec, l.sum.spinSlip); l.rubber = buildRubber(res.rec, l.sum.spinSlip);
       l.el.asText.textContent = `${Math.round(l.as)}%`;
       l.gear = S.form.startGear[i];
       l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
@@ -1896,7 +1968,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const q = S.lanes.length > 1 && l.sum.t60 - best < 0.0015;
       setPill(l, 'trac', `${q ? 'Best · ' : '60 ft · '}${l.sum.t60.toFixed(3)} s`, q ? 'good' : 'neutral');
     }
-    else if (s.slip > 0.2) setPill(l, 'trac', 'Spinning', 'critical');
+    else if (s.slip > l.sum.spinSlip) setPill(l, 'trac', 'Spinning', 'critical');
+    else if (l.sum.status === 'shake' && S.t >= l.sum.shake.t && S.t < l.sum.shake.t + 0.6) setPill(l, 'trac', 'Tire shake', 'critical');
     else setPill(l, 'trac', 'Hooked', 'good');
     let b = 'Level';
     if (s.frontLift > 0.1) b = 'Front up';
@@ -2263,15 +2336,17 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     const maxDip = Math.max(...L.map(l => l.sum.dipPct));
     const W = S.form.weight;
     const r50 = v => fmtInt(Math.floor(v / 50) * 50);
-    const hookPsi = l => { const h = l.sum.hook; return !h ? 'working…' : h.psi.none ? 'spins at 0 psi' : h.psi.top ? `all ${fmtPsi(h.psi.v)} psi` : `${fmtPsi(Math.floor(h.psi.v * 2) / 2)} psi`; };
-    const hookRpm = l => { const h = l.sum.hook; return !h ? 'working…' : h.rpm.none ? 'spins at any' : h.rpm.top ? `any, to ${fmtInt(Math.round(h.rpm.hold / 10) * 10)}` : `${r50(h.rpm.v)} rpm`; };
+    const fails = why => (why === 'shake' ? 'shakes' : 'spins');
+    const hookPsi = l => { const h = l.sum.hook; return !h ? 'working…' : h.psi.none ? `${fails(h.psi.why)} at 0 psi` : h.psi.top ? `all ${fmtPsi(h.psi.v)} psi` : `${fmtPsi(Math.floor(h.psi.v * 10) / 10)} psi`; };
+    const hookRpm = l => { const h = l.sum.hook; return !h ? 'working…' : h.rpm.none ? `${fails(h.rpm.why)} at any` : h.rpm.top ? `any, to ${fmtInt(Math.round(h.rpm.hold / 10) * 10)}` : `${r50(h.rpm.v)} rpm`; };
+    const past = h => (h && !h.top && !h.none && h.why ? `then it ${fails(h.why)}` : '');
     const rows = [
       ...(S.staged ? [
         ['Rear rise on the foot brake', l => signedIn(l.sum.holdRise), l => 'before the green'],
         ['Anti-squat at the line', l => `${Math.round(l.sum.holdAs)}%`, l => 'after loading up'],
       ] : []),
-      ['Most 2-step boost that hooks', hookPsi, () => `at ${fmtInt(S.form.launchRpm)} rpm`],
-      ['Highest launch rpm that hooks', hookRpm, () => `on ${fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost))} psi`],
+      ['Most 2-step boost that hooks', hookPsi, l => [`at ${fmtInt(S.form.launchRpm)} rpm`, past(l.sum.hook && l.sum.hook.psi)].filter(Boolean).join(', ')],
+      ['Highest launch rpm that hooks', hookRpm, l => [`on ${fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost))} psi`, past(l.sum.hook && l.sum.hook.rpm)].filter(Boolean).join(', ')],
       ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => L.length > 1 && l.sum.t60 && l.sum.t60 - best < 0.0015],
       ...[['330 ft', 't330'], ['1/8 mile ET', 't660', 'mph660'], ['1,000 ft', 't1000'], ['1/4 mile ET', 't1320', 'mph1320']].map(([name, k, mk]) => {
         const bestK = Math.min(...L.map(l => l.sum.pass[k] || Infinity));
@@ -2282,7 +2357,9 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
       ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
       ['Peak rear tire load', l => `${fmtInt(l.sum.peakNr)} lb`, l => `at ${l.sum.peakNrT.toFixed(2)} s`],
-      ['Load given back after the peak', l => `${Math.round(l.sum.dipPct)}%`, l => `within 0.35 s`],
+      ['Load given back after the peak', l => `${Math.round(l.sum.dipPct)}%`, l => (l.sum.status === 'shake' ? `shakes at ${l.sum.shake.t.toFixed(2)} s (over ${Math.round(l.sum.shake.limit)}%)`
+        : l.sum.status === 'spin' ? 'within 0.35 s, spinning'
+          : l.sum.dipPct > l.sum.shake.limit ? 'grip to spare, no shake' : `within 0.35 s, shakes over ${Math.round(l.sum.shake.limit)}%`)],
       ['Rear squat (−) or separation (+)', l => (-l.sum.maxSqu > l.sum.maxRise ? signedIn(l.sum.maxSqu) : signedIn(l.sum.maxRise)), null],
       ['Front tire lift', l => (l.sum.maxLift > 0.02 ? `${l.sum.maxLift.toFixed(2)} in` : 'stays down'), l => (l.sum.maxLift > 0.02 ? `at ${l.sum.maxLiftT.toFixed(2)} s` : '')],
       ['Time spinning in the first second', l => `${l.sum.spinT.toFixed(2)} s`, null],
@@ -2333,20 +2410,29 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     else out.push('The tires hook without spinning.');
     if (s.maxLift > 0.1) out.push(`Front tires come up ${s.maxLift.toFixed(1)} in, highest at ${s.maxLiftT.toFixed(2)} s.`);
     else out.push('The front tires stay on the track.');
-    if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On a marginal track that swing is where tire shake starts.`);
+    const tw = TIRE_WORDS[S.form.tireType] || 'these tires', sh = s.shake;
+    if (s.status === 'spin') { /* spinning: the give-back doesn't matter, it never hooks to shake */ }
+    else if (s.status === 'shake') out.push(`Right after the hit it gives back ${Math.round(sh.dip)}% of its peak tire load while the tires work at their limit. On ${tw} past about ${Math.round(sh.limit)}% that's where tire shake starts, so expect it about ${sh.t.toFixed(2)} s in. Come down on anti-squat or boost.`);
+    else if (s.dipPct > sh.limit) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load, past the ${Math.round(sh.limit)}% where ${tw} start to shake, but the tires have grip to spare there, so it shouldn't.`);
+    else if (s.dipPct === maxDip && s.dipPct > sh.limit * 0.75) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On ${tw} shake starts around ${Math.round(sh.limit)}%.`);
     if (S.lanes.length > 1 && s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
     if (s.pass.t660) out.push(`It runs ${fmtEt(s.pass.t660, s.pass.mph660)} mph in the 1/8${s.pass.t1320 ? ` and ${fmtEt(s.pass.t1320, s.pass.mph1320)} mph in the 1/4` : ''}.`);
     if (s.hook) {
       const lr = fmtInt(S.form.launchRpm), b = fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost)), hp = s.hook.psi, hr = s.hook.rpm;
       const hold = fmtInt(Math.round(hr.hold / 10) * 10);
-      if (hp.none && hr.none) out.push(`It spins at any launch rpm and any 2-step boost: with this little anti-squat (or this track) the hit is more than the tire takes. Go up on anti-squat or leave in a taller gear.`);
+      const more = h => (h.why === 'shake' ? ' (more shakes the tires)' : h.why === 'spin' ? ' (more spins them)' : '');
+      if (hp.none && hr.none) out.push(hp.why === 'shake'
+        ? `It shakes the tires at any launch rpm and any 2-step boost: this much anti-squat slams the tires, then takes the load back off. Come down on anti-squat.`
+        : `It spins at any launch rpm and any 2-step boost: with this little anti-squat (or this track) the hit is more than the tire takes. Go up on anti-squat or leave in a taller gear.`);
       else {
       out.push(hp.top ? `At ${lr} rpm it hooks with all ${fmtPsi(hp.v)} psi on the 2-step.`
-        : hp.none ? `At ${lr} rpm it spins even with no boost on the 2-step, so the rpm is the problem.`
-          : `At ${lr} rpm it hooks with up to ${fmtPsi(Math.floor(hp.v * 2) / 2)} psi on the 2-step; you're on ${b}.`);
+        : hp.none ? `At ${lr} rpm it ${hp.why === 'shake' ? 'shakes the tires' : 'spins'} even with no boost on the 2-step, so the rpm is the problem.`
+          : Math.floor(hp.v * 10) / 10 === 0 ? `At ${lr} rpm it only hooks with no boost on the 2-step${more(hp).replace('more', 'any boost')}; you're on ${b}.`
+            : `At ${lr} rpm it hooks with up to ${fmtPsi(Math.floor(hp.v * 10) / 10)} psi on the 2-step${more(hp)}; you're on ${b}.`);
       out.push(hr.top ? `On ${b} psi it hooks at any launch rpm it can hold, up to about ${hold}.`
-        : hr.none ? `On ${b} psi it spins whatever the launch rpm, because it flashes to about ${hold} as soon as you let go. Take boost out.`
-          : `On ${b} psi it hooks leaving at ${fmtInt(Math.floor(hr.v / 50) * 50)} rpm or lower.`);
+        : hr.none ? (hr.why === 'shake' ? `On ${b} psi it shakes the tires whatever the launch rpm. Take boost out.`
+          : `On ${b} psi it spins whatever the launch rpm, because it flashes to about ${hold} as soon as you let go. Take boost out.`)
+          : `On ${b} psi it hooks leaving at ${fmtInt(Math.floor(hr.v / 50) * 50)} rpm or lower${more(hr)}.`);
       }
     }
     return out.join(' ');
@@ -2541,7 +2627,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     const f = S.form, seq = ++SG.seq, gear = SG.gear;
     const brake = f.launchMode === 'foot' ? 'the foot brake' : 'the transbrake';
     $('#sg-run').disabled = true; $('#sg-run').textContent = 'Working…';
-    $('#sg-out').textContent = `Trying anti-squat 60% to 180% at ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]}…`;
+    const tw = TIRE_WORDS[f.tireType] || 'these tires';
+    $('#sg-out').textContent = `Trying anti-squat 60% to 180% at ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]} on ${tw}…`;
     $('#sg-table').hidden = true; $('#sg-apply').hidden = true;
     runJob('suggest', toParams(f), [gear], simOpts(f)).then(out => {
       if (seq !== SG.seq) return;
@@ -2549,18 +2636,25 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const r = out[0], b = r.best;
       SG.result = b ? { ...b, gear } : null;
       if (!b) {
-        $('#sg-out').textContent = `At ${fmtInt(f.launchRpm)} rpm in ${ORD[gear]} it spins even with no boost on the 2-step at every anti-squat. Bring the launch rpm down or leave in a taller gear.`;
+        // what stops each anti-squat at 0 psi: spinning (too little) or shaking (too much)
+        const spinTop = Math.max(...r.all.filter(a => a.why === 'spin').map(a => a.as));
+        const shakeBot = Math.min(...r.all.filter(a => a.why === 'shake').map(a => a.as));
+        const why = Number.isFinite(spinTop) && Number.isFinite(shakeBot)
+          ? `it spins up to ${spinTop}% anti-squat and shakes the tires from ${shakeBot}% up, even with no boost on the 2-step`
+          : Number.isFinite(shakeBot) ? 'it shakes the tires at every anti-squat, even with no boost on the 2-step'
+            : 'it spins even with no boost on the 2-step at every anti-squat';
+        $('#sg-out').textContent = `At ${fmtInt(f.launchRpm)} rpm in ${ORD[gear]} on ${tw}, ${why}. Bring the launch rpm down or leave in a taller gear.`;
         return;
       }
       const boost = b.top ? `all ${fmtPsi(b.psi)} psi` : `${fmtPsi(b.psi)} psi`;
       const warn = [];
-      if (b.dipPct > 25) warn.push(`it gives back ${Math.round(b.dipPct)}% of its tire load right after the hit, which is where tire shake starts`);
       if (b.lift > 3) warn.push(`the front comes up ${b.lift.toFixed(1)} in`);
       const out1 = $('#sg-out'); out1.textContent = '';
       const strong = t => { const e = document.createElement('b'); e.textContent = t; return e; };
-      out1.append(`At ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]}: `, strong(`${b.as}% anti-squat`), ' with ', strong(`${boost} on the 2-step`),
-        `, ${b.t60.toFixed(3)} to 60 ft. That boost is right at the spin edge${b.top ? ' (it hooks with full boost)' : ''}.`
-        + (warn.length ? ` Watch it: ${warn.join(', and ')}. The model's tire forgives a hard hit more than a real radial, so if it shakes, come down on anti-squat.` : ''));
+      const edge = b.top ? ' (it hooks with full boost)' : b.why === 'shake' ? ': more shakes the tires' : ': more spins them';
+      out1.append(`At ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]} on ${tw}: `, strong(`${b.as}% anti-squat`), ' with ', strong(`${boost} on the 2-step`),
+        `, ${b.t60.toFixed(3)} to 60 ft. That boost is right at the edge${edge}. It gives back ${Math.round(b.dipPct)}% of its tire load after the hit; the model calls it shake past ${Math.round(b.dipLimit)}% (a rule of thumb, not measured).`
+        + (warn.length ? ` Watch it: ${warn.join(', and ')}.` : ''));
       // the anti-squat steps around the winner, with the boost each takes
       const tbl = $('#sg-table'); tbl.textContent = '';
       for (const h of ['Anti-squat', 'Boost', '60 ft', 'Gives back']) { const d = document.createElement('span'); d.className = 'h'; d.textContent = h; tbl.append(d); }

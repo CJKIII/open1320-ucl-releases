@@ -683,11 +683,18 @@ legend { padding: 0; margin-bottom: 2px; }
             <p class="note" id="launch-note"></p></div>
           <div class="field"><label for="track">Track</label>
             <select id="track">
-              <option value="2.2">Sticky prep, drag radials</option>
+              <option value="2.2">Sticky prep</option>
               <option value="1.9">Good prep</option>
               <option value="1.6">Marginal prep</option>
               <option value="1.2">Street, no prep</option>
             </select></div>
+          <div class="field"><label for="tireType">Rear tires</label>
+            <select id="tireType">
+              <option value="softwall">M/T slicks, soft wall</option>
+              <option value="stiffwall">Slicks, stiff wall</option>
+              <option value="radial">Drag radials</option>
+            </select>
+            <p class="note">Soft walls wrap up and take the hit slowly. Radials barely wrap, so they bite hard and shake sooner when the load comes back off.</p></div>
           <div class="field"><label for="rearTireDia">Rear tire height <output>in</output></label><input type="number" inputmode="decimal" id="rearTireDia" min="24" max="34" step="0.5"></div>
         </fieldset>
         <fieldset>
@@ -905,10 +912,12 @@ legend { padding: 0; margin-bottom: 2px; }
           <h2>What the model includes</h2>
           <ul>
             <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
-            <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+            <li>Tire grip follows a slip curve that peaks near 18% slip on soft-wall slicks, 15% on stiff walls and 10% on radials. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
+            <li>Sidewalls and axles: the rims wind the tread up through the axle shafts and the sidewalls before it pulls. A soft wall winds up several times further than a radial, so it takes the hit more slowly.</li>
+            <li>Tire shake is a rule of thumb, not physics: a launch counts as shaking when the tire gives back more than 20% of its peak load (24% stiff wall, 30% radial) within 0.35 s of the hit while it's working at its limit. Suggest and the hook limits treat shake like spin.</li>
             <li>The launch hit comes from the converter. Its K factor is set from your flash stall on full boost; stalled at your launch rpm it pulls (rpm/K)&sup2; off the engine and multiplies it 2:1, fading to 1:1 as it couples. It ramps in over 70 ms. The engine's torque (your rwhp curve, scaled by boost) flashes it up from there, and boost follows a line from your 2-step psi to full boost at your full-boost rpm, about a quarter second behind. Off the foot brake, it starts from the push already held at the line.</li>
             <li>Foot-brake staging: the push held at the line is the part your rear brakes don't absorb, capped at what the front tires can hold (90% of front weight). Front anti-dive is taken as zero, so the front stays put on the brake. Measure your real rear lift on the brake and adjust the push until the lane matches it.</li>
-            <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
+            <li>Not modeled: wheelie bars, tire growth, roll and pinion angle. The shake limits are guesses from racers' rules of thumb, not measured on your tires.</li>
             <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>
             <li>Fonts: Barlow Condensed and IBM Plex, SIL Open Font License 1.1.</li>
           </ul>

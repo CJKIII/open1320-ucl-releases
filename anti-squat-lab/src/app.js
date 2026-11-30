@@ -20,7 +20,7 @@
   // Leaves at 2,800 rpm on 5 psi off the foot brake.
   const PRESETS = {
     mine: {
-      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28,
+      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28, tireType: 'softwall', // M/T slicks, soft wall
       // rear: Strange S5248 single-adjustable (10 extension clicks, stud top) coilovers, 10 in 150 lb/in springs.
       // 18.71 / 12.2 are Strange's lengths; ride height is a guess about halfway in until measured on the Shock tab.
       rearShockExt: 18.71, rearShockCol: 12.2, rearShockRide: 15.25, rearClick: 5, clickOne: 'loose',
@@ -84,7 +84,8 @@
     'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area', 'peakBoost', 'fullBoostRpm'];
   // "2.48, 1.48, 1.00, 0.75" -> [2.48, 1.48, 1, 0.75]; anything unreadable is dropped
   const parseGears = txt => String(txt || '').split(/[\s,;\/]+/).map(parseFloat).filter(v => v > 0.3 && v < 8).slice(0, 8);
-  const SELECT_FIELDS = ['track', 'clickOne', 'frontShock', 'rearMount', 'launchMode'];
+  const SELECT_FIELDS = ['track', 'tireType', 'clickOne', 'frontShock', 'rearMount', 'launchMode'];
+  const TIRE_WORDS = { softwall: 'soft-wall slicks', stiffwall: 'stiff-wall slicks', radial: 'drag radials' };
 
   const S = {
     form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
@@ -121,7 +122,7 @@
     return {
       ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, rwhp: f.rwhp,
       launchRpm: f.launchRpm, launchBoost: Math.min(f.launchBoost, f.peakBoost), peakBoost: f.peakBoost, fullBoostRpm: f.fullBoostRpm,
-      mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: clickZeta(f), frontExtZeta: fs.ext, frontCompZeta: fs.comp,
+      mu: +f.track, rearTireDia: f.rearTireDia, tireType: f.tireType, rearExtZeta: clickZeta(f), frontExtZeta: fs.ext, frontCompZeta: fs.comp,
       rearExt: Math.max(0.25, rearTravel(f).ext), rearComp: Math.max(0.25, rearTravel(f).comp),
       frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
       gears: parseGears(f.gears), rearGear: f.rearGear, stall: f.stall, peakRpm: f.peakRpm, shiftRpm: f.shiftRpm, cd: f.cd, area: f.area,
@@ -335,8 +336,10 @@
   function summarize(res, g) {
     const r = res.rec;
     const hold = res.hold || null;
+    const spinSlip = res.m.spinSlip || 0.2;
     const o = { pass: res.slip || {}, t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hook: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
-      peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
+      peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0, spinSlip,
+      shake: res.shake || { dip: 0, limit: 100, shakes: false, t: null } };
     for (const s of r) {
       if (s.t < 0) continue; // staging on the brake
       if (s.ax > o.peakG) { o.peakG = s.ax; o.peakGT = s.t; }
@@ -344,30 +347,31 @@
       if (s.Nr > o.peakNr) { o.peakNr = s.Nr; o.peakNrT = s.t; }
       o.maxSqu = Math.min(o.maxSqu, s.sr); o.maxRise = Math.max(o.maxRise, s.sr);
       if (s.frontLift > o.maxLift) { o.maxLift = s.frontLift; o.maxLiftT = s.t; }
-      if (s.t <= 1.0 && s.slip > 0.2) o.spinT += REC_DT;
+      if (s.t <= 1.0 && s.slip > spinSlip) o.spinT += REC_DT;
       if (s.t > 0.02) { o.asMin = Math.min(o.asMin, s.as); o.asMax = Math.max(o.asMax, s.as); }
     }
-    let dip = Infinity;
-    for (const s of r) if (s.t > o.peakNrT && s.t < o.peakNrT + 0.35) dip = Math.min(dip, s.Nr);
-    o.dipPct = Number.isFinite(dip) ? (o.peakNr - dip) / o.peakNr * 100 : 0;
+    o.dipPct = o.shake.dip; // the load the tire gives back after the hit (sim.js shakeCheck)
+    // same call as SIM.launchStatus: a spinning tire isn't shaking
+    o.status = o.spinT >= 0.05 ? 'spin' : o.shake.shakes ? 'shake' : 'ok';
     const s10 = r[Math.round((0.1 - r[0].t) / REC_DT)];
     if (s10) o.nr10 = s10.Nr;
     return o;
   }
-  function buildPuffs(rec) {
-    const puffs = [];
+  // Smoke and rubber start where the tire counts as spinning (thr: the tire's spinSlip, past its peak slip).
+  function buildPuffs(rec, thr) {
+    const puffs = [], k0 = thr * 1.1;
     for (let i = 0; i < rec.length; i += 4) {
       const s = rec[i];
-      if (s.t >= 0 && s.slip > 0.22 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - 0.22) / 0.6 + 0.3, 0.3, 1) });
+      if (s.t >= 0 && s.slip > k0 && s.t < 2.2) puffs.push({ tb: s.t, x: s.x * 12, k: clamp((s.slip - k0) / 0.6 + 0.3, 0.3, 1) });
     }
     return puffs;
   }
-  function buildRubber(rec) {
+  function buildRubber(rec, thr) {
     const segs = []; let cur = null;
     for (let i = 0; i < rec.length; i += 2) {
       const s = rec[i];
-      if (s.t >= 0 && s.slip > 0.2) {
-        const k = clamp((s.slip - 0.2) / 0.5 + 0.35, 0.35, 1);
+      if (s.t >= 0 && s.slip > thr) {
+        const k = clamp((s.slip - thr) / 0.5 + 0.35, 0.35, 1);
         if (!cur) { cur = { x0: s.x * 12 - 2, x1: s.x * 12 + 2, k }; segs.push(cur); }
         else { cur.x1 = s.x * 12 + 2; cur.k = Math.max(cur.k, k); }
       } else cur = null;
@@ -381,7 +385,7 @@
   function jobLocal(kind, p, asList, opts) {
     if (kind === 'hook') return asList.map(as => SIM.hookLimit(p, as, opts));
     if (kind === 'suggest') return asList.map(g => SIM.suggest(p, g, opts));
-    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip }; });
+    return asList.map(as => { const r = SIM.run(p, as, opts); return { rec: r.rec, t60: r.t60, m: r.m, hold: r.hold, slip: r.slip, shake: r.shake }; });
   }
   function makeWorker() {
     try {
@@ -390,7 +394,7 @@
 onmessage=function(e){var d=e.data;try{var out=d.kind==='hook'
   ?d.asList.map(function(as){return SIM.hookLimit(d.p,as,d.opts);})
   :d.kind==='suggest'?d.asList.map(function(g){return SIM.suggest(d.p,g,d.opts);})
-  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip};});
+  :d.asList.map(function(as){var r=SIM.run(d.p,as,d.opts);return {rec:r.rec,t60:r.t60,m:r.m,hold:r.hold,slip:r.slip,shake:r.shake};});
 postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err)});}};`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       w.addEventListener('message', e => {
@@ -434,7 +438,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const res = out[i];
       l.as = res.m.asPct; l.bars = res.m.bars;
       l.rec = res.rec; l.g = geomInches(res.m); l.sum = summarize(res, l.g);
-      l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
+      l.puffs = buildPuffs(res.rec, l.sum.spinSlip); l.rubber = buildRubber(res.rec, l.sum.spinSlip);
       l.el.asText.textContent = `${Math.round(l.as)}%`;
       l.gear = S.form.startGear[i];
       l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
@@ -591,7 +595,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const q = S.lanes.length > 1 && l.sum.t60 - best < 0.0015;
       setPill(l, 'trac', `${q ? 'Best · ' : '60 ft · '}${l.sum.t60.toFixed(3)} s`, q ? 'good' : 'neutral');
     }
-    else if (s.slip > 0.2) setPill(l, 'trac', 'Spinning', 'critical');
+    else if (s.slip > l.sum.spinSlip) setPill(l, 'trac', 'Spinning', 'critical');
+    else if (l.sum.status === 'shake' && S.t >= l.sum.shake.t && S.t < l.sum.shake.t + 0.6) setPill(l, 'trac', 'Tire shake', 'critical');
     else setPill(l, 'trac', 'Hooked', 'good');
     let b = 'Level';
     if (s.frontLift > 0.1) b = 'Front up';
@@ -958,15 +963,17 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     const maxDip = Math.max(...L.map(l => l.sum.dipPct));
     const W = S.form.weight;
     const r50 = v => fmtInt(Math.floor(v / 50) * 50);
-    const hookPsi = l => { const h = l.sum.hook; return !h ? 'working…' : h.psi.none ? 'spins at 0 psi' : h.psi.top ? `all ${fmtPsi(h.psi.v)} psi` : `${fmtPsi(Math.floor(h.psi.v * 2) / 2)} psi`; };
-    const hookRpm = l => { const h = l.sum.hook; return !h ? 'working…' : h.rpm.none ? 'spins at any' : h.rpm.top ? `any, to ${fmtInt(Math.round(h.rpm.hold / 10) * 10)}` : `${r50(h.rpm.v)} rpm`; };
+    const fails = why => (why === 'shake' ? 'shakes' : 'spins');
+    const hookPsi = l => { const h = l.sum.hook; return !h ? 'working…' : h.psi.none ? `${fails(h.psi.why)} at 0 psi` : h.psi.top ? `all ${fmtPsi(h.psi.v)} psi` : `${fmtPsi(Math.floor(h.psi.v * 10) / 10)} psi`; };
+    const hookRpm = l => { const h = l.sum.hook; return !h ? 'working…' : h.rpm.none ? `${fails(h.rpm.why)} at any` : h.rpm.top ? `any, to ${fmtInt(Math.round(h.rpm.hold / 10) * 10)}` : `${r50(h.rpm.v)} rpm`; };
+    const past = h => (h && !h.top && !h.none && h.why ? `then it ${fails(h.why)}` : '');
     const rows = [
       ...(S.staged ? [
         ['Rear rise on the foot brake', l => signedIn(l.sum.holdRise), l => 'before the green'],
         ['Anti-squat at the line', l => `${Math.round(l.sum.holdAs)}%`, l => 'after loading up'],
       ] : []),
-      ['Most 2-step boost that hooks', hookPsi, () => `at ${fmtInt(S.form.launchRpm)} rpm`],
-      ['Highest launch rpm that hooks', hookRpm, () => `on ${fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost))} psi`],
+      ['Most 2-step boost that hooks', hookPsi, l => [`at ${fmtInt(S.form.launchRpm)} rpm`, past(l.sum.hook && l.sum.hook.psi)].filter(Boolean).join(', ')],
+      ['Highest launch rpm that hooks', hookRpm, l => [`on ${fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost))} psi`, past(l.sum.hook && l.sum.hook.rpm)].filter(Boolean).join(', ')],
       ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => L.length > 1 && l.sum.t60 && l.sum.t60 - best < 0.0015],
       ...[['330 ft', 't330'], ['1/8 mile ET', 't660', 'mph660'], ['1,000 ft', 't1000'], ['1/4 mile ET', 't1320', 'mph1320']].map(([name, k, mk]) => {
         const bestK = Math.min(...L.map(l => l.sum.pass[k] || Infinity));
@@ -977,7 +984,9 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       ['Peak acceleration', l => `${l.sum.peakG.toFixed(2)} g`, l => `at ${l.sum.peakGT.toFixed(2)} s`],
       ['Rear tire load 0.10 s in', l => `${fmtInt(l.sum.nr10)} lb`, l => `${signed((l.sum.nr10 / l.sum.staticNr - 1) * 100, 0)}% vs sitting`],
       ['Peak rear tire load', l => `${fmtInt(l.sum.peakNr)} lb`, l => `at ${l.sum.peakNrT.toFixed(2)} s`],
-      ['Load given back after the peak', l => `${Math.round(l.sum.dipPct)}%`, l => `within 0.35 s`],
+      ['Load given back after the peak', l => `${Math.round(l.sum.dipPct)}%`, l => (l.sum.status === 'shake' ? `shakes at ${l.sum.shake.t.toFixed(2)} s (over ${Math.round(l.sum.shake.limit)}%)`
+        : l.sum.status === 'spin' ? 'within 0.35 s, spinning'
+          : l.sum.dipPct > l.sum.shake.limit ? 'grip to spare, no shake' : `within 0.35 s, shakes over ${Math.round(l.sum.shake.limit)}%`)],
       ['Rear squat (−) or separation (+)', l => (-l.sum.maxSqu > l.sum.maxRise ? signedIn(l.sum.maxSqu) : signedIn(l.sum.maxRise)), null],
       ['Front tire lift', l => (l.sum.maxLift > 0.02 ? `${l.sum.maxLift.toFixed(2)} in` : 'stays down'), l => (l.sum.maxLift > 0.02 ? `at ${l.sum.maxLiftT.toFixed(2)} s` : '')],
       ['Time spinning in the first second', l => `${l.sum.spinT.toFixed(2)} s`, null],
@@ -1028,20 +1037,29 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     else out.push('The tires hook without spinning.');
     if (s.maxLift > 0.1) out.push(`Front tires come up ${s.maxLift.toFixed(1)} in, highest at ${s.maxLiftT.toFixed(2)} s.`);
     else out.push('The front tires stay on the track.');
-    if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On a marginal track that swing is where tire shake starts.`);
+    const tw = TIRE_WORDS[S.form.tireType] || 'these tires', sh = s.shake;
+    if (s.status === 'spin') { /* spinning: the give-back doesn't matter, it never hooks to shake */ }
+    else if (s.status === 'shake') out.push(`Right after the hit it gives back ${Math.round(sh.dip)}% of its peak tire load while the tires work at their limit. On ${tw} past about ${Math.round(sh.limit)}% that's where tire shake starts, so expect it about ${sh.t.toFixed(2)} s in. Come down on anti-squat or boost.`);
+    else if (s.dipPct > sh.limit) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load, past the ${Math.round(sh.limit)}% where ${tw} start to shake, but the tires have grip to spare there, so it shouldn't.`);
+    else if (s.dipPct === maxDip && s.dipPct > sh.limit * 0.75) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On ${tw} shake starts around ${Math.round(sh.limit)}%.`);
     if (S.lanes.length > 1 && s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
     if (s.pass.t660) out.push(`It runs ${fmtEt(s.pass.t660, s.pass.mph660)} mph in the 1/8${s.pass.t1320 ? ` and ${fmtEt(s.pass.t1320, s.pass.mph1320)} mph in the 1/4` : ''}.`);
     if (s.hook) {
       const lr = fmtInt(S.form.launchRpm), b = fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost)), hp = s.hook.psi, hr = s.hook.rpm;
       const hold = fmtInt(Math.round(hr.hold / 10) * 10);
-      if (hp.none && hr.none) out.push(`It spins at any launch rpm and any 2-step boost: with this little anti-squat (or this track) the hit is more than the tire takes. Go up on anti-squat or leave in a taller gear.`);
+      const more = h => (h.why === 'shake' ? ' (more shakes the tires)' : h.why === 'spin' ? ' (more spins them)' : '');
+      if (hp.none && hr.none) out.push(hp.why === 'shake'
+        ? `It shakes the tires at any launch rpm and any 2-step boost: this much anti-squat slams the tires, then takes the load back off. Come down on anti-squat.`
+        : `It spins at any launch rpm and any 2-step boost: with this little anti-squat (or this track) the hit is more than the tire takes. Go up on anti-squat or leave in a taller gear.`);
       else {
       out.push(hp.top ? `At ${lr} rpm it hooks with all ${fmtPsi(hp.v)} psi on the 2-step.`
-        : hp.none ? `At ${lr} rpm it spins even with no boost on the 2-step, so the rpm is the problem.`
-          : `At ${lr} rpm it hooks with up to ${fmtPsi(Math.floor(hp.v * 2) / 2)} psi on the 2-step; you're on ${b}.`);
+        : hp.none ? `At ${lr} rpm it ${hp.why === 'shake' ? 'shakes the tires' : 'spins'} even with no boost on the 2-step, so the rpm is the problem.`
+          : Math.floor(hp.v * 10) / 10 === 0 ? `At ${lr} rpm it only hooks with no boost on the 2-step${more(hp).replace('more', 'any boost')}; you're on ${b}.`
+            : `At ${lr} rpm it hooks with up to ${fmtPsi(Math.floor(hp.v * 10) / 10)} psi on the 2-step${more(hp)}; you're on ${b}.`);
       out.push(hr.top ? `On ${b} psi it hooks at any launch rpm it can hold, up to about ${hold}.`
-        : hr.none ? `On ${b} psi it spins whatever the launch rpm, because it flashes to about ${hold} as soon as you let go. Take boost out.`
-          : `On ${b} psi it hooks leaving at ${fmtInt(Math.floor(hr.v / 50) * 50)} rpm or lower.`);
+        : hr.none ? (hr.why === 'shake' ? `On ${b} psi it shakes the tires whatever the launch rpm. Take boost out.`
+          : `On ${b} psi it spins whatever the launch rpm, because it flashes to about ${hold} as soon as you let go. Take boost out.`)
+          : `On ${b} psi it hooks leaving at ${fmtInt(Math.floor(hr.v / 50) * 50)} rpm or lower${more(hr)}.`);
       }
     }
     return out.join(' ');
@@ -1236,7 +1254,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     const f = S.form, seq = ++SG.seq, gear = SG.gear;
     const brake = f.launchMode === 'foot' ? 'the foot brake' : 'the transbrake';
     $('#sg-run').disabled = true; $('#sg-run').textContent = 'Working…';
-    $('#sg-out').textContent = `Trying anti-squat 60% to 180% at ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]}…`;
+    const tw = TIRE_WORDS[f.tireType] || 'these tires';
+    $('#sg-out').textContent = `Trying anti-squat 60% to 180% at ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]} on ${tw}…`;
     $('#sg-table').hidden = true; $('#sg-apply').hidden = true;
     runJob('suggest', toParams(f), [gear], simOpts(f)).then(out => {
       if (seq !== SG.seq) return;
@@ -1244,18 +1263,25 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       const r = out[0], b = r.best;
       SG.result = b ? { ...b, gear } : null;
       if (!b) {
-        $('#sg-out').textContent = `At ${fmtInt(f.launchRpm)} rpm in ${ORD[gear]} it spins even with no boost on the 2-step at every anti-squat. Bring the launch rpm down or leave in a taller gear.`;
+        // what stops each anti-squat at 0 psi: spinning (too little) or shaking (too much)
+        const spinTop = Math.max(...r.all.filter(a => a.why === 'spin').map(a => a.as));
+        const shakeBot = Math.min(...r.all.filter(a => a.why === 'shake').map(a => a.as));
+        const why = Number.isFinite(spinTop) && Number.isFinite(shakeBot)
+          ? `it spins up to ${spinTop}% anti-squat and shakes the tires from ${shakeBot}% up, even with no boost on the 2-step`
+          : Number.isFinite(shakeBot) ? 'it shakes the tires at every anti-squat, even with no boost on the 2-step'
+            : 'it spins even with no boost on the 2-step at every anti-squat';
+        $('#sg-out').textContent = `At ${fmtInt(f.launchRpm)} rpm in ${ORD[gear]} on ${tw}, ${why}. Bring the launch rpm down or leave in a taller gear.`;
         return;
       }
       const boost = b.top ? `all ${fmtPsi(b.psi)} psi` : `${fmtPsi(b.psi)} psi`;
       const warn = [];
-      if (b.dipPct > 25) warn.push(`it gives back ${Math.round(b.dipPct)}% of its tire load right after the hit, which is where tire shake starts`);
       if (b.lift > 3) warn.push(`the front comes up ${b.lift.toFixed(1)} in`);
       const out1 = $('#sg-out'); out1.textContent = '';
       const strong = t => { const e = document.createElement('b'); e.textContent = t; return e; };
-      out1.append(`At ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]}: `, strong(`${b.as}% anti-squat`), ' with ', strong(`${boost} on the 2-step`),
-        `, ${b.t60.toFixed(3)} to 60 ft. That boost is right at the spin edge${b.top ? ' (it hooks with full boost)' : ''}.`
-        + (warn.length ? ` Watch it: ${warn.join(', and ')}. The model's tire forgives a hard hit more than a real radial, so if it shakes, come down on anti-squat.` : ''));
+      const edge = b.top ? ' (it hooks with full boost)' : b.why === 'shake' ? ': more shakes the tires' : ': more spins them';
+      out1.append(`At ${fmtInt(f.launchRpm)} rpm on ${brake} in ${ORD[gear]} on ${tw}: `, strong(`${b.as}% anti-squat`), ' with ', strong(`${boost} on the 2-step`),
+        `, ${b.t60.toFixed(3)} to 60 ft. That boost is right at the edge${edge}. It gives back ${Math.round(b.dipPct)}% of its tire load after the hit; the model calls it shake past ${Math.round(b.dipLimit)}% (a rule of thumb, not measured).`
+        + (warn.length ? ` Watch it: ${warn.join(', and ')}.` : ''));
       // the anti-squat steps around the winner, with the boost each takes
       const tbl = $('#sg-table'); tbl.textContent = '';
       for (const h of ['Anti-squat', 'Boost', '60 ft', 'Gives back']) { const d = document.createElement('span'); d.className = 'h'; d.textContent = h; tbl.append(d); }
