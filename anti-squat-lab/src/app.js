@@ -21,9 +21,9 @@
   const PRESETS = {
     mine: {
       weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28,
-      // rear: Strange single-adjustable (10 extension clicks) coilovers, 10 in 150 lb/in springs.
-      // Lengths are Strange's 17.15 / 11.64 until measured.
-      rearShockExt: 17.15, rearShockCol: 11.64, rearShockRide: 14.0, rearClick: 5, clickOne: 'loose',
+      // rear: Strange S5248 single-adjustable (10 extension clicks, stud top) coilovers, 10 in 150 lb/in springs.
+      // 18.71 / 12.2 are Strange's lengths; ride height is a guess about halfway in until measured on the Shock tab.
+      rearShockExt: 18.71, rearShockCol: 12.2, rearShockRide: 15.25, rearClick: 5, clickOne: 'loose',
       frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
       launchMode: 'foot', preloadLb: 1500, as: [27, 100, 110, 120],
       // full pass: 4L80E, 3.73 gears, turbo LQ4 power peak and shift point, New Edge coupe aero
@@ -234,7 +234,7 @@
     const tr = rearTravel(f), ride = +f.rearShockRide;
     const off = ride > +f.rearShockExt || ride < +f.rearShockCol ? ' Ride-height length is outside the shock\'s travel, so it\'s held at the end.' : '';
     const z = clickZeta(f), feel = z < 0.25 ? 'loose' : z < 0.45 ? 'medium' : 'stiff';
-    el.textContent = `At the wheel: ${tr.ext.toFixed(2)} in of separation to top-out, ${tr.comp.toFixed(2)} in of squat to collapsed (no bump stop counted). Click ${Math.round(+f.rearClick)} is ${feel} extension.${off}`;
+    el.textContent = `At the wheel: ${tr.ext.toFixed(2)} in to separate before it tops out, ${tr.comp.toFixed(2)} in to squat before it bottoms. Click ${Math.round(+f.rearClick)} is ${feel} extension.${off}`;
   }
   function syncStagingFields(f) {
     const foot = f.launchMode === 'foot';
@@ -455,6 +455,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#dek-as').textContent = asl.length > 1 ? `${asl.slice(0, -1).join(', ')} and ${asl[asl.length - 1]}` : asl[0];
     updateChip(); syncStagingFields(S.draft || S.form); syncQuick();
     sizeLanes(); renderSlip(); renderChart(); S.dirty = true;
+    if (!phoneMQ.matches || S.view === 'shock') runShockFree(); // before the hook search so it isn't queued behind it
     findHookLimits();
   }
   const fmtEt = (t, mph) => (t ? `${t.toFixed(3)} @ ${mph ? mph.toFixed(1) : '–'}` : 'no finish');
@@ -1106,7 +1107,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   }
 
   // ------------------------------------------------------------ views (phone tabs)
-  const VIEWS = ['launch', 'traces', 'results', 'setup', 'guide'];
+  const VIEWS = ['launch', 'traces', 'results', 'setup', 'shock', 'guide'];
   function setView(v) {
     if (!VIEWS.includes(v)) v = 'launch';
     const changed = S.view !== v;
@@ -1114,6 +1115,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#app').dataset.view = v;
     $$('#tabbar button').forEach(b => { if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (phoneMQ.matches && changed) window.scrollTo(0, 0);
+    if (v === 'shock') runShockFree();
     requestAnimationFrame(() => {
       if (v === 'launch') sizeLanes();
       if (v === 'traces' || chart.stale) renderChart();
@@ -1309,6 +1311,290 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     });
   }
 
+  // ------------------------------------------------------------ rear shocks
+  // Measure the rear coilovers spring seat to spring seat, at ride height and topped out: the difference is
+  // the room to separate. The stroke less that (and less a bump stop) is the room to squat, unless the spring
+  // goes solid first. A launch run with the travel stops taken off says how much of each this launch uses,
+  // and that sets where the spring seats go. Measurements live apart from the setup form.
+  const S5248 = { ext: 18.71, col: 12.2 }; // Strange S5248, 79-04 Mustang rear single-adjustable, stud top
+  const SH_FIELDS = ['gRideL', 'gRideR', 'gTopL', 'gTopR', 'coils', 'wire', 'free', 'bumper', 'stroke', 'tpi', 'ringSep', 'ringSqu', 'zip'];
+  const SHOCK_DEFAULTS = { gRideL: '', gRideR: '', gTopL: '', gTopR: '', coils: '', wire: '', free: '10', bumper: '0', stroke: '6.51', tpi: '', ringSep: '', ringSqu: '', zip: '', lane: 0, passes: [] };
+  const SH_MARGIN = 0.5, SH_FLOOR = 2.25; // in at the shock: room past what the launch uses, and the least room each way
+  const SH = { data: { ...SHOCK_DEFAULTS, passes: [] }, free: null, freeKey: '', seq: 0 };
+  function loadShock(d) {
+    SH.data = { ...SHOCK_DEFAULTS, passes: [] };
+    if (!d || typeof d !== 'object') return;
+    for (const k of SH_FIELDS) if (d[k] != null) SH.data[k] = String(d[k]);
+    SH.data.lane = clamp(Math.round(+d.lane || 0), 0, MAX_LANES - 1);
+    if (Array.isArray(d.passes)) SH.data.passes = d.passes.filter(p => p && typeof p === 'object').slice(0, 20);
+  }
+  const shNum = k => { const v = parseFloat(SH.data[k]); return Number.isFinite(v) ? v : null; };
+  const avg2 = (a, b) => (a != null && b != null ? (a + b) / 2 : a != null ? a : b);
+  const in2 = v => `${v.toFixed(2)} in`;
+  // 0.4375 -> "7/16", 1.5 -> "1 1/2"
+  function frac16(v) {
+    v = Math.abs(v);
+    let whole = Math.floor(v + 1e-9), n = Math.round((v - whole) * 16), d = 16;
+    if (n === 16) { whole++; n = 0; }
+    if (!n) return `${whole}`;
+    while (n % 2 === 0) { n /= 2; d /= 2; }
+    return `${whole ? `${whole} ` : ''}${n}/${d}`;
+  }
+  // what one rear spring carries at ride height, from the car's weight and split
+  const springLoadFromWeight = f => (f.weight * (1 - f.frontPct / 100) - FIXED.unsprungR) / 2 / (SPRING_MR[f.rearMount] || 0.95);
+  function shockCalc() {
+    const gRide = avg2(shNum('gRideL'), shNum('gRideR')), gTop = avg2(shNum('gTopL'), shNum('gTopR'));
+    const stroke = shNum('stroke') > 0 ? shNum('stroke') : S5248.ext - S5248.col, bump = Math.max(0, shNum('bumper') || 0);
+    const o = { ok: false, gRide, gTop, stroke, bump };
+    if (gRide == null || gTop == null) { o.msg = 'Put in both measurements, at ride height and topped out, to see how much room your shocks have.'; return o; }
+    o.E = gTop - gRide;
+    if (o.E <= 0) { o.msg = 'Topped out should measure longer than at ride height. Check the two numbers.'; return o; }
+    if (o.E > stroke + 0.1) { o.msg = `Those are ${o.E.toFixed(2)} in apart, more than the shock's ${stroke.toFixed(2)} in of travel. Check them, and the shock travel in step 3.`; return o; }
+    o.ok = true;
+    o.Cshock = stroke - bump - o.E; // to the bump stop, or to full collapse with none
+    const coils = shNum('coils'), wire = shNum('wire');
+    o.solid = coils > 0 && wire > 0 ? coils * wire : null;
+    o.Cspring = o.solid != null ? gRide - o.solid : null; // squat left before the spring goes solid
+    o.bind = o.Cspring != null && o.Cspring < o.Cshock;
+    o.C = o.bind ? o.Cspring : o.Cshock;
+    o.limit = o.bind ? 'coil bind' : bump > 0 ? 'the bump stop' : 'full collapse';
+    o.pct = o.E / stroke; // how far it's compressed at ride height
+    const free = shNum('free');
+    o.load = free > gRide ? S.form.rearSpring * (free - gRide) : null;
+    o.loose = free > 0 ? gTop - free : null; // spring hanging loose between the seats when topped out
+    const d = (a, b) => (shNum(a) != null && shNum(b) != null ? Math.abs(shNum(a) - shNum(b)) : 0);
+    o.sideDiff = Math.max(d('gRideL', 'gRideR'), d('gTopL', 'gTopR'));
+    return o;
+  }
+  // What the launch needs at the shock: what it uses plus the margin, and never under the floor.
+  function shockNeeds(fr) {
+    if (!fr) return null;
+    const sep = Math.max(0, fr.rise) * SHOCK_MR, squ = Math.max(0, -fr.squ) * SHOCK_MR;
+    return { sep, squ, needE: Math.max(SH_FLOOR, sep + SH_MARGIN), needC: Math.max(SH_FLOOR, squ + SH_MARGIN) };
+  }
+  // The picked lane's launch with the travel stops taken off: how far the rear wants to go each way
+  // (inches at the wheel, the foot-brake lift counted) in the first 1.2 s.
+  function runShockFree() {
+    const f = S.form, lane = clamp(SH.data.lane | 0, 0, f.count - 1);
+    const p = { ...toParams(f), rearExt: 8, rearComp: 8 }, spec = laneSpec(f, lane);
+    const opts = { ...simOpts(f), pass: false, tEnd: 1.25, stopFt: 400 };
+    const key = JSON.stringify([lane, p, spec, opts]);
+    if (key === SH.freeKey) { renderShock(); return; }
+    const seq = ++SH.seq;
+    SH.freeKey = key; SH.free = null; renderShock();
+    runJob('run', p, [spec], opts).then(out => {
+      if (seq !== SH.seq) return;
+      const r = out[0]; let rise = 0, squ = 0;
+      for (const s of r.rec) { if (s.t > 1.2) break; if (s.sr > rise) rise = s.sr; if (s.sr < squ) squ = s.sr; }
+      SH.free = { rise, squ, brake: r.hold ? Math.max(0, r.hold.sr) : 0, as: r.m.asPct, lane };
+      renderShock();
+    });
+  }
+  const warnSpan = t => { const e = document.createElement('span'); e.className = 'shock-warn'; e.textContent = t; return e; };
+  const boldEl = t => { const e = document.createElement('b'); e.textContent = t; return e; };
+  function renderShock() {
+    const c = shockCalc(), f = S.form, fr = SH.free, nd = shockNeeds(fr);
+    const lane = clamp(SH.data.lane | 0, 0, f.count - 1), col = `var(--s${lane + 1})`;
+    const put = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+    const C0 = c.ok ? Math.max(0, c.C) : 0;
+    // what you've got
+    put('#sh-E', c.ok ? in2(c.E) : '–'); put('#sh-E2', c.ok ? `${(c.E / SHOCK_MR).toFixed(2)} in at the wheel` : '');
+    put('#sh-C', c.ok ? in2(C0) : '–'); put('#sh-C2', c.ok ? `to ${c.limit}, ${(C0 / SHOCK_MR).toFixed(2)} in at the wheel` : '');
+    put('#sh-pct', c.ok ? `${Math.round(c.pct * 100)}%` : '–');
+    put('#sh-pct2', c.ok ? 'compressed at ride height. Strange runs their S5206 at 48–59%' : '');
+    const want = springLoadFromWeight(f);
+    put('#sh-load', c.ok && c.load ? `${fmtInt(c.load)} lb` : '–');
+    put('#sh-load2', c.ok && c.load ? `at ${f.rearSpring} lb/in. The car's weight says about ${fmtInt(want)}` : '');
+    const notes = [];
+    if (!c.ok) notes.push(c.msg);
+    else {
+      if (c.C <= 0) notes.push(`At ride height it's already ${c.bind ? 'coil bound' : c.bump > 0 ? 'on the bump stop' : 'bottomed'}.`);
+      if (c.bind) notes.push(`The springs go solid (${c.solid.toFixed(2)} in, coils × wire) before the shock runs out of travel.`);
+      if (c.sideDiff > 0.125) notes.push(`The two sides differ by ${c.sideDiff.toFixed(2)} in; this uses the average.`);
+      if (c.load && Math.abs(c.load - want) > 0.25 * want) notes.push('That spring load is well off what the car\'s weight puts on them: check the spring rate on Setup, the free length, or the car\'s weight and split.');
+      if (c.loose != null && c.loose > 0.05) notes.push(`Topped out, the springs hang ${c.loose.toFixed(2)} in loose between the seats.`);
+    }
+    put('#sh-room-note', notes.join(' '));
+    renderTravel(c, nd, col);
+    // lane to size it for
+    const seg = $('#sh-lane');
+    if (seg.childElementCount !== f.count) {
+      seg.textContent = '';
+      for (let i = 0; i < f.count; i++) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i;
+        const k = document.createElement('i'); k.style.background = `var(--s${i + 1})`;
+        b.append(k, document.createElement('span')); seg.append(b);
+      }
+    }
+    $$('#sh-lane button').forEach((b, i) => {
+      const l = S.lanes[i], has = !!l && Number.isFinite(l.as), as = has ? `${Math.round(l.as)}%` : `Lane ${i + 1}`;
+      b.setAttribute('aria-pressed', String(i === lane)); b.lastChild.textContent = as;
+      b.setAttribute('aria-label', `Lane ${i + 1}${has ? `, ${as} anti-squat` : ''}`);
+    });
+    // your launch
+    const lo = $('#sh-launch-out'); lo.textContent = '';
+    if (!nd) lo.textContent = 'Working out this launch…';
+    else {
+      lo.append(`With nothing to stop it, ${Math.round(fr.as)}% in ${ORD[f.startGear[lane]]} at ${fmtInt(f.launchRpm)} rpm on ${fmtPsi(Math.min(f.launchBoost, f.peakBoost))} psi wants to `,
+        boldEl(`separate ${in2(nd.sep)}`), ' and ', boldEl(`squat ${in2(nd.squ)}`), ' at the shock');
+      lo.append(f.launchMode === 'foot' && fr.brake > 0.05 ? `, counting the ${(fr.brake * SHOCK_MR).toFixed(2)} in it lifts on the foot brake. ` : '. ');
+      if (c.ok) {
+        const shortE = nd.sep - c.E, shortC = nd.squ - C0, w = [];
+        if (shortE > 0) w.push(`tops out ${in2(shortE)} short`);
+        if (shortC > 0) w.push(`${c.bind ? 'coil binds' : c.bump > 0 ? 'hits the bump stop' : 'bottoms'} ${in2(shortC)} short`);
+        lo.append(w.length ? warnSpan(`As set now it ${w.join(' and ')}.`) : `As set now it has ${in2(c.E - nd.sep)} to spare separating and ${in2(C0 - nd.squ)} squatting.`);
+      }
+    }
+    // where to set it
+    const so = $('#sh-set-out'); so.textContent = '';
+    if (!c.ok) so.textContent = 'Measure first (steps 1 and 2).';
+    else if (!nd) so.textContent = 'Working…';
+    else {
+      const lowE = nd.needE, highE = c.stroke - c.bump - nd.needC, fits = lowE <= highE;
+      const target = Math.round((lowE + highE) / 2 * 16) / 16, dE = target - c.E, inWin = c.E >= lowE - 1e-6 && c.E <= highE + 1e-6;
+      const tpi = shNum('tpi');
+      // squat room once the seat is moved: the shock's, unless the spring goes solid first (seats can't change that)
+      const cAfter = e => Math.max(0, Math.min(c.stroke - c.bump - e, c.Cspring != null ? c.Cspring : Infinity));
+      const spare = v => (v >= 0 ? `${in2(v)} to spare` : `${in2(-v)} short`);
+      const now = `${spare(c.E - nd.sep)} separating and ${spare(C0 - nd.squ)} squatting`;
+      const move = () => {
+        const turns = tpi > 0 ? `, about ${(Math.abs(dE) * tpi).toFixed(1)} turns` : '';
+        return [`move the lower spring seat `, boldEl(`${dE > 0 ? 'down' : 'up'} ${Math.abs(dE).toFixed(2)} in (${frac16(dE)})`),
+          `${turns}. That ${dE > 0 ? 'drops' : 'raises'} the rear about ${(Math.abs(dE) / SHOCK_MR).toFixed(2)} in and leaves ${in2(target)} to separate and ${in2(cAfter(target))} to squat. `];
+      };
+      if (!fits) {
+        so.append(warnSpan(`This shock is short for this launch: it wants ${in2(lowE)} to separate and ${in2(nd.needC)} to squat with room to spare, and it has ${in2(c.stroke - c.bump)}${c.bump > 0 ? ' above the bump stop' : ''}. `));
+        so.append('Splitting the difference, ', ...move(), 'Less separation takes less anti-squat or a stiffer extension click; less squat takes more anti-squat; or a longer-travel shock. ');
+      } else if (inWin && Math.abs(dE) < 0.125) {
+        so.append(boldEl('Leave the seats where they are: '), `${now}. `);
+      } else if (inWin) {
+        so.append(`The seats work where they are (${now}). To center them, `, ...move());
+      } else {
+        so.append(c.E < lowE ? 'Not enough room to separate. ' : 'Not enough room to squat. ', 'To fix it, ', ...move());
+      }
+      if (c.Cspring != null && c.Cspring < nd.needC) {
+        so.append(warnSpan(`Coil bind: the springs have only ${in2(Math.max(0, c.Cspring))} before they go solid, and you want ${in2(nd.needC)}. Moving the seats can't change that; it takes longer springs (Strange lists 14 in springs for this shock) or stiffer ones. `));
+      }
+      so.append('Loosen the jam nut, move both sides the same, snug it, then redo steps 1 and 2. A new ride height moves the bar pivots too, so re-measure My bars heights.');
+    }
+    $('#sh-use').disabled = !c.ok;
+    // after a pass
+    const sep = shNum('ringSep'), sq = shNum('ringSqu'), zip = shNum('zip');
+    const squat = sq != null && zip != null ? Math.max(sq, zip) : sq != null ? sq : zip;
+    const po = $('#sh-pass-out'); po.textContent = '';
+    if (sep == null && squat == null) po.textContent = 'Put in the gaps after a pass to see how close it came to the ends.';
+    else {
+      if (sep != null) {
+        po.append(`Separated ${in2(sep)} at the shock (${(sep / SHOCK_MR).toFixed(2)} at the wheel)`);
+        if (c.ok) po.append(sep >= c.E - 0.125 ? warnSpan(`: it topped out, or came within 1/8 in of its ${in2(c.E)}`) : ` of the ${in2(c.E)} it has`);
+        po.append(nd ? `; the model's ${Math.round(fr.as)}% lane says ${in2(nd.sep)}. ` : '. ');
+      }
+      if (squat != null) {
+        po.append(`Squatted ${in2(squat)} at the shock (${(squat / SHOCK_MR).toFixed(2)} at the wheel)`);
+        if (c.ok) po.append(squat >= C0 - 0.125 ? warnSpan(`: it ${c.bind ? 'coil bound' : c.bump > 0 ? 'hit the bump stop' : 'bottomed'}, or came within 1/8 in`) : ` of the ${in2(C0)} it has`);
+        po.append(nd ? `; the model says ${in2(nd.squ)}. ` : '. ');
+      }
+      if (sq != null && zip != null && Math.abs(sq - zip) > 0.125) po.append(`The squat ring and the zip tie differ by ${in2(Math.abs(sq - zip))}: check the ring isn't slipping on the rod.`);
+    }
+    $('#sh-save').disabled = sep == null && sq == null && zip == null;
+    renderPassLog();
+  }
+  // Ride height on the shock's travel: collapsed on the left, topped out on the right.
+  function renderTravel(c, nd, col) {
+    const box = $('#sh-travel'); box.textContent = '';
+    $('#sh-travel-key').hidden = !c.ok;
+    if (!c.ok) return;
+    const st = c.stroke, X0 = 22, X1 = 578, X = u => X0 + clamp(u, 0, st) * (X1 - X0) / st;
+    const ur = st - c.E, uLim = ur - Math.max(0, c.C); // ride height and where squat stops, up from collapsed
+    const yT = 60, yB = 92;
+    const svg = mkS('svg', { viewBox: '0 0 600 162', role: 'img',
+      'aria-label': `Shock travel: ${in2(c.E)} to separate and ${in2(Math.max(0, c.C))} to squat from ride height${nd ? `; this launch uses ${in2(nd.sep)} and ${in2(nd.squ)}` : ''}.` });
+    const add = (tag, a, s) => { const e = mkS(tag, a, s); svg.append(e); return e; };
+    const text = (x, y, s, anchor, cls, fill) => {
+      const t = add('text', { x, y, 'text-anchor': anchor || 'middle' }, fill ? { fill } : {});
+      if (cls) t.setAttribute('class', cls); t.textContent = s; return t;
+    };
+    add('rect', { x: X0, y: yT, width: X1 - X0, height: yB - yT, rx: 5 }, { fill: 'var(--surface-2)', stroke: 'var(--line)' });
+    if (c.bump > 0) {
+      add('rect', { x: X0, y: yT, width: X(c.bump) - X0, height: yB - yT }, { fill: 'var(--pad)' });
+      text(clamp(X(c.bump / 2), X0 + 50, X1 - 50), 154, 'bump stop');
+    }
+    if (nd) {
+      const lo = c.bump + nd.needC, hi = st - nd.needE; // where ride height should sit, up from collapsed
+      if (hi > lo) add('rect', { x: X(lo), y: yB + 6, width: X(hi) - X(lo), height: 8, rx: 3 }, { fill: 'var(--good)', opacity: 0.55 });
+      const a = ur - nd.squ, b = ur + nd.sep;
+      add('rect', { x: X(a), y: yT + 7, width: Math.max(2, X(b) - X(a)), height: yB - yT - 14, rx: 3 }, { fill: col, opacity: 0.65 });
+      if (a < uLim) add('rect', { x: X(a), y: yT + 7, width: Math.max(3, X(uLim) - X(a)), height: yB - yT - 14 }, { fill: 'var(--critical)' });
+      if (b > st) add('rect', { x: X1 - 8, y: yT, width: 8, height: yB - yT }, { fill: 'var(--critical)' });
+    }
+    if (c.Cspring != null) {
+      const ub = ur - c.Cspring;
+      if (ub > 0 && ub < st) {
+        add('line', { x1: X(ub), x2: X(ub), y1: yT - 6, y2: yB + 6, 'stroke-width': 3 }, { stroke: 'var(--critical)' });
+        text(clamp(X(ub), X0 + 50, X1 - 50), 154, 'coil bind', 'middle', null, 'var(--critical)');
+      }
+    }
+    add('line', { x1: X(ur), x2: X(ur), y1: yT - 10, y2: yB + 18, 'stroke-width': 3.5, 'stroke-linecap': 'round' }, { stroke: 'var(--ink)' });
+    text(clamp(X(ur), X0 + 60, X1 - 60), yT - 16, 'Ride height', 'middle', 't-strong');
+    text(X0, 20, `Squat room ${in2(Math.max(0, c.C))}`, 'start');
+    text(X1, 20, `Separate room ${in2(c.E)}`, 'end');
+    text(X0, 132, 'Collapsed', 'start');
+    text(X1, 132, 'Topped out', 'end');
+    box.append(svg);
+  }
+  const fmtDay = ms => { try { return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); } catch (_) { return ''; } };
+  function renderPassLog() {
+    const box = $('#sh-log'); box.textContent = '';
+    const n2 = v => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : null);
+    SH.data.passes.forEach((p, k) => {
+      const row = document.createElement('div'); row.className = 'pass-row';
+      const txt = document.createElement('div');
+      const top = [n2(p.sep) && `sep ${n2(p.sep)}`, n2(p.squ) && `squat ${n2(p.squ)}`, n2(p.zip) && `zip ${n2(p.zip)}`].filter(Boolean).join(' · ');
+      const sub = [fmtDay(p.d), p.as != null && `${p.as}% AS`, ORD[p.gear], p.rpm && `${fmtInt(p.rpm)} rpm`, p.psi != null && `${fmtPsi(p.psi)} psi`,
+        p.click && `click ${p.click}`, n2(p.E) && `${n2(p.E)} to separate`].filter(Boolean).join(' · ');
+      const sm = document.createElement('small'); sm.textContent = sub;
+      txt.append(boldEl(top), sm);
+      const del = document.createElement('button'); del.type = 'button'; del.dataset.k = k; del.textContent = '×';
+      del.setAttribute('aria-label', `Delete the ${fmtDay(p.d)} pass`);
+      row.append(txt, del); box.append(row);
+    });
+  }
+  function wireShock() {
+    for (const k of SH_FIELDS) { const el = $('#sh-' + k); if (el) el.value = SH.data[k]; }
+    for (const k of SH_FIELDS) {
+      const el = $('#sh-' + k); if (!el) continue;
+      el.addEventListener('input', () => { SH.data[k] = el.value; $('#sh-use-note').textContent = ''; $('#sh-save-note').textContent = ''; save(); renderShock(); });
+    }
+    $('#sh-lane').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const i = +b.dataset.i; if (i === SH.data.lane) return;
+      SH.data.lane = i; save(); runShockFree();
+    });
+    // put the measured travel into Setup: Strange's extended length, ride height from it, and where squat stops
+    $('#sh-use').addEventListener('click', () => {
+      const c = shockCalc(); if (!c.ok) return;
+      const ride = +(S5248.ext - c.E).toFixed(2), coll = +(ride - Math.max(0.25, c.C)).toFixed(2);
+      quickSet(f => { f.rearShockExt = S5248.ext; f.rearShockRide = ride; f.rearShockCol = coll; });
+      $('#sh-use-note').textContent = `Setup now has ${S5248.ext} extended, ${ride.toFixed(2)} at ride height and ${coll.toFixed(2)} where the squat stops.`;
+      buzz(15);
+    });
+    $('#sh-save').addEventListener('click', () => {
+      const sep = shNum('ringSep'), squ = shNum('ringSqu'), zip = shNum('zip');
+      if (sep == null && squ == null && zip == null) return;
+      const f = S.form, lane = clamp(SH.data.lane | 0, 0, f.count - 1), c = shockCalc(), l = S.lanes[lane];
+      SH.data.passes = [{ d: Date.now(), sep, squ, zip, as: l ? Math.round(l.as) : null, gear: f.startGear[lane], rpm: f.launchRpm,
+        psi: Math.min(f.launchBoost, f.peakBoost), click: Math.round(+f.rearClick), E: c.ok ? +c.E.toFixed(3) : null }, ...SH.data.passes].slice(0, 20);
+      for (const k of ['ringSep', 'ringSqu', 'zip']) { SH.data[k] = ''; $('#sh-' + k).value = ''; }
+      save(); renderShock(); buzz(15);
+      $('#sh-save-note').textContent = 'Saved. Reset the rings and the zip tie before the next pass.';
+    });
+    $('#sh-log').addEventListener('click', e => {
+      const b = e.target.closest('button[data-k]'); if (!b) return;
+      SH.data.passes.splice(+b.dataset.k, 1); save(); renderShock();
+    });
+    renderShock();
+  }
+
   // ------------------------------------------------------------ setup draft + confirm
   const sameForm = (a, b) => {
     const skip = (k, v) => (k === 'fromPct' ? undefined : v);
@@ -1333,7 +1619,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   let saveT = null;
   function save() {
     clearTimeout(saveT);
-    saveT = setTimeout(() => store.set({ form: S.form, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric }), 300);
+    saveT = setTimeout(() => store.set({ form: S.form, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric, shock: SH.data }), 300);
   }
 
   // ------------------------------------------------------------ wiring
@@ -1427,8 +1713,9 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     ensureLanes(S.form);
     for (const k of ['speed', 'exag', 'geo', 'metric']) if (saved[k] !== undefined) S[k] = saved[k];
     if (!METRICS.some(m => m.key === S.metric)) S.metric = 'Nr';
+    loadShock(saved.shock);
     readColors(); buildAsInputs(); buildLanes(S.form.count); buildMetricTabs(); buildLegendKeys(); buildDiagram();
-    writeForm(S.form); syncControls(); wire(); wireQuick(); syncPending(); syncQuick();
+    writeForm(S.form); syncControls(); wire(); wireQuick(); wireShock(); syncPending(); syncQuick();
     setView(data && data.view ? data.view : 'launch');
     sizeLanes();
     simulate(true);
@@ -1440,7 +1727,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     }
     S.dirty = true;
     requestAnimationFrame(frame);
-    window.claude?.hot?.snapshot?.(() => ({ form: S.form, t: S.t, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric, view: S.view }));
+    window.claude?.hot?.snapshot?.(() => ({ form: S.form, t: S.t, speed: S.speed, exag: S.exag, geo: S.geo, metric: S.metric, view: S.view, shock: SH.data }));
   }
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();

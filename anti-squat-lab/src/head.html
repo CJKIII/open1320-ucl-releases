@@ -347,12 +347,57 @@ legend { padding: 0; margin-bottom: 2px; }
 .diagram text { font-family: var(--font-mono); font-size: 15px; fill: var(--ink-2); }
 .diagram .t-strong { fill: var(--ink); font-weight: 500; }
 
+/* Shock: measure the rear coilovers, see the room they leave, set the seats */
+.shock-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.shock-grid > .wide { grid-column: 1 / -1; }
+.shock-col { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.shock-fig { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.shock-fig svg { display: block; width: 100%; max-width: 340px; height: auto; }
+.shock-fig text, .travel text { font-family: var(--font-body); fill: var(--ink-2); }
+.shock-fig .lab { font-size: 12.5px; }
+.shock-fig .lab-b { font-size: 12.5px; fill: var(--ink); font-weight: 600; }
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: step; }
+.steps > li { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); counter-increment: step; min-width: 0; }
+.step-h { display: flex; align-items: center; gap: 9px; font: 700 1.05rem/1.15 var(--font-display); letter-spacing: 0.03em; text-transform: uppercase; }
+.step-h::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--surface); font: 700 0.85rem/1 var(--font-body); }
+.steps p, .shock-box p { color: var(--ink-2); font-size: var(--step--1); }
+.steps p strong, .shock-box p strong { color: var(--ink); font-weight: 600; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.pair .field label { font-size: 0.78rem; }
+.steps .field input[type="number"], .shock-box .field input[type="number"] { background: var(--surface); }
+.shock-box { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.shock-box > h3 { font-size: 1.05rem; }
+.shock-box[data-tone="good"] { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+.shock-box[data-tone="critical"] { border-color: color-mix(in srgb, var(--critical) 55%, var(--line)); }
+.big-reads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.big-read { display: grid; gap: 1px; min-width: 0; }
+.big-read span { font: 600 0.68rem/1.3 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+.big-read b { font: 500 1.25rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.big-read small { color: var(--ink-3); font-size: 0.74rem; }
+.travel svg { display: block; width: 100%; height: auto; }
+.travel text { font-size: 23px; }
+.travel .t-strong { fill: var(--ink); font-weight: 600; }
+.lane-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lane-pick .seg button { font-family: var(--font-body); display: inline-flex; align-items: center; gap: 6px; }
+.lane-pick .seg i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.shock-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.shock-actions .btn:not(.btn-go) { font-family: var(--font-body); }
+.shock-actions .btn:disabled { opacity: 0.45; cursor: default; }
+.shock-box .note b, .shock-box p b { color: var(--ink); font-weight: 600; }
+.shock-warn { color: var(--critical); }
+.pass-log { display: grid; gap: 6px; }
+.pass-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.pass-row b { font: 500 0.9rem/1.3 var(--font-mono); font-variant-numeric: tabular-nums; }
+.pass-row small { display: block; color: var(--ink-3); font-size: 0.74rem; }
+.pass-row button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 600 1.1rem/1 var(--font-body); cursor: pointer; padding: 0; }
+
 /* Tab bar (phone only) */
 .tabbar { display: none; }
 
 @media (max-width: 980px) {
   .slip-grid { grid-template-columns: minmax(0, 1fr); }
   .setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shock-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- Phone app shell ---------- */
@@ -379,6 +424,7 @@ legend { padding: 0; margin-bottom: 2px; }
   .app[data-view="traces"] .view:not(.view-traces),
   .app[data-view="results"] .view:not(.view-results),
   .app[data-view="setup"] .view:not(.view-setup),
+  .app[data-view="shock"] .view:not(.view-shock),
   .app[data-view="guide"] .view:not(.view-guide) { display: none; }
   .view { gap: 10px; }
   .view-launch { display: flex; flex-direction: column; }
@@ -440,8 +486,10 @@ legend { padding: 0; margin-bottom: 2px; }
   table.slip td small { display: none; }
   table.slip thead th .key { display: block; width: 100%; margin: 0 0 4px; }
   .setup-grid, .guide-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .big-read b { font-size: 1.1rem; }
+  .shock-box { padding: 12px; }
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
@@ -659,7 +707,7 @@ legend { padding: 0; margin-bottom: 2px; }
         </fieldset>
         <fieldset>
           <legend class="label">Suspension</legend>
-          <p class="note">Rear shocks, eye to eye (Strange single-adjustable, 10 extension clicks):</p>
+          <p class="note">Rear shocks, eye to eye (Strange S5248 single-adjustable, 10 extension clicks). Measure yours on the <strong>Shock</strong> tab and it fills these in.</p>
           <div class="field"><label for="rearShockExt">Fully extended <output>in</output></label><input type="number" inputmode="decimal" id="rearShockExt" min="8" max="30" step="0.01"></div>
           <div class="field"><label for="rearShockCol">Fully collapsed <output>in</output></label><input type="number" inputmode="decimal" id="rearShockCol" min="6" max="26" step="0.01"></div>
           <div class="field"><label for="rearShockRide">At ride height, with driver <output>in</output></label><input type="number" inputmode="decimal" id="rearShockRide" min="6" max="30" step="0.01"></div>
@@ -709,6 +757,131 @@ legend { padding: 0; margin-bottom: 2px; }
       </div>
     </section>
 
+    <section class="view view-shock card" aria-labelledby="shock-h">
+      <div class="card-head">
+        <div class="card-title">
+          <h2 id="shock-h">Rear shocks</h2>
+          <p>Your Strange single-adjustable coilovers (S5248, stud top: 18.71 in extended, 12.2 in compressed, 6.51 in of travel). Measure the spring seats at ride height and topped out, and this shows how much room the rear has to separate and squat, what your launch uses, and where to set the seats.</p>
+        </div>
+      </div>
+      <div class="shock-grid" id="shock">
+        <div class="shock-col">
+          <div class="shock-fig">
+            <svg viewBox="0 0 360 412" role="img" aria-label="Rear coilover from the side: shock tower at the top, upper spring seat, spring, shock body, lower spring seat and jam nut, lower eye on the axle bracket. A is measured from spring seat face to spring seat face. A zip tie sits on the shaft at the shock's seal. A printed marker beside the shock: a rod fixed at the top, a guide on the shock body, a ring above and below the guide.">
+              <rect x="80" y="26" width="140" height="10" style="fill:var(--pad);stroke:var(--pad-edge)"/>
+              <rect x="147" y="4" width="6" height="56" style="fill:var(--ink-3)"/>
+              <rect x="141" y="6" width="18" height="7" rx="1.5" style="fill:var(--ink-2)"/>
+              <rect x="134" y="15" width="32" height="10" rx="4" style="fill:var(--ink-3)"/>
+              <rect x="134" y="37" width="32" height="10" rx="4" style="fill:var(--ink-3)"/>
+              <rect x="146" y="60" width="8" height="154" style="fill:var(--rim);stroke:var(--rim-dark)"/>
+              <rect x="132" y="212" width="36" height="150" rx="4" style="fill:var(--rim-dark);stroke:var(--ink-3)"/>
+              <rect x="142" y="205" width="16" height="7" rx="1.5" style="fill:var(--ink)"/>
+              <rect x="112" y="48" width="76" height="12" rx="2" style="fill:var(--rim);stroke:var(--rim-dark)"/>
+              <polyline points="116,60 184,70 116,80 184,90 116,100 184,110 116,120 184,130 116,140 184,150 116,160 184,170 116,180 184,190 116,200 184,210 116,220 184,230 116,240 184,250 116,260" style="fill:none;stroke:var(--ink-2);stroke-width:3.2;stroke-linejoin:round"/>
+              <rect x="110" y="260" width="80" height="12" rx="2" style="fill:var(--rim);stroke:var(--rim-dark)"/>
+              <rect x="118" y="272" width="64" height="8" rx="2" style="fill:var(--rim-dark)"/>
+              <rect x="126" y="362" width="48" height="36" rx="3" style="fill:var(--pad);stroke:var(--pad-edge)"/>
+              <circle cx="150" cy="378" r="12" style="fill:var(--rim-dark);stroke:var(--ink-3)"/>
+              <circle cx="150" cy="378" r="4.5" style="fill:var(--ink-2)"/>
+              <line x1="62" y1="54" x2="62" y2="356" style="stroke:var(--ink);stroke-width:4;stroke-linecap:round"/>
+              <rect x="56" y="50" width="58" height="8" rx="2" style="fill:var(--s3)"/>
+              <rect x="56" y="318" width="78" height="10" rx="2" style="fill:var(--s3)"/>
+              <rect x="54" y="310" width="16" height="7" rx="1.5" style="fill:var(--s1)"/>
+              <rect x="54" y="329" width="16" height="7" rx="1.5" style="fill:var(--s2)"/>
+              <line x1="192" y1="60" x2="208" y2="60" style="stroke:var(--ink);stroke-width:1.2"/>
+              <line x1="192" y1="260" x2="208" y2="260" style="stroke:var(--ink);stroke-width:1.2"/>
+              <line x1="202" y1="64" x2="202" y2="256" style="stroke:var(--ink);stroke-width:1.6"/>
+              <path d="M202 60l-4.5 9h9zM202 260l-4.5-9h9z" style="fill:var(--ink)"/>
+              <text x="210" y="158" class="lab-b" style="font-size:18px">A</text>
+              <text x="210" y="176" class="lab">seat face to</text>
+              <text x="210" y="191" class="lab">seat face</text>
+              <text x="228" y="35" class="lab">Shock tower (body)</text>
+              <line x1="188" y1="54" x2="224" y2="54" style="stroke:var(--ink-3);stroke-width:1"/>
+              <text x="228" y="58" class="lab">Upper spring seat</text>
+              <line x1="158" y1="208" x2="224" y2="226" style="stroke:var(--ink-3);stroke-width:1"/>
+              <text x="228" y="230" class="lab">Zip tie on the</text>
+              <text x="228" y="245" class="lab">shaft, at the seal</text>
+              <line x1="190" y1="268" x2="224" y2="276" style="stroke:var(--ink-3);stroke-width:1"/>
+              <text x="228" y="280" class="lab">Lower spring seat</text>
+              <text x="228" y="295" class="lab">and jam nut</text>
+              <line x1="168" y1="330" x2="224" y2="330" style="stroke:var(--ink-3);stroke-width:1"/>
+              <text x="228" y="334" class="lab">Shock body</text>
+              <line x1="174" y1="384" x2="224" y2="384" style="stroke:var(--ink-3);stroke-width:1"/>
+              <text x="228" y="388" class="lab">Bracket on the axle</text>
+            </svg>
+          </div>
+          <p class="note"><strong>Marker</strong> (left, printed parts in green): the rod is fixed at the top and moves with the body; the guide is on the shock body and moves with the axle. The <span style="color:var(--s1)">&#9632;</span> squat ring sits above the guide, the <span style="color:var(--s2)">&#9632;</span> separation ring below it. Each ring is a small zip tie snugged on the rod.</p>
+          <ol class="steps">
+            <li>
+              <span class="step-h">At ride height</span>
+              <p>Car on the ground at race weight: <strong>driver in</strong> (or the same weight in the seat) and fuel as you race it. Roll it a few feet back and forth so it settles. On each rear coilover measure <strong>A</strong>: spring seat face to spring seat face, outside the coils.</p>
+              <div class="pair">
+                <div class="field"><label for="sh-gRideL">Driver side <output>in</output></label><input type="number" inputmode="decimal" id="sh-gRideL" min="1" max="24" step="0.01"></div>
+                <div class="field"><label for="sh-gRideR">Passenger side <output>in</output></label><input type="number" inputmode="decimal" id="sh-gRideR" min="1" max="24" step="0.01"></div>
+              </div>
+            </li>
+            <li>
+              <span class="step-h">Topped out</span>
+              <p>Lift the car by the body (jack stands under the frame rails or subframe connectors) until both rear tires hang and the shocks top out. Measure <strong>A</strong> again on each side.</p>
+              <div class="pair">
+                <div class="field"><label for="sh-gTopL">Driver side <output>in</output></label><input type="number" inputmode="decimal" id="sh-gTopL" min="1" max="24" step="0.01"></div>
+                <div class="field"><label for="sh-gTopR">Passenger side <output>in</output></label><input type="number" inputmode="decimal" id="sh-gTopR" min="1" max="24" step="0.01"></div>
+              </div>
+            </li>
+            <li>
+              <span class="step-h">Spring and bump stop</span>
+              <p>So it knows where the squat stops: count one spring's coils end to end (count the flat end coils too) and caliper the wire. If there's a rubber bump stop on the shaft inside the spring, caliper its height; leave 0 if there isn't one.</p>
+              <div class="pair">
+                <div class="field"><label for="sh-coils">Coils, end to end</label><input type="number" inputmode="decimal" id="sh-coils" min="2" max="30" step="0.25"></div>
+                <div class="field"><label for="sh-wire">Wire thickness <output>in</output></label><input type="number" inputmode="decimal" id="sh-wire" min="0.1" max="1" step="0.001"></div>
+                <div class="field"><label for="sh-free">Spring free length <output>in</output></label><input type="number" inputmode="decimal" id="sh-free" min="4" max="20" step="0.25"></div>
+                <div class="field"><label for="sh-bumper">Bump stop height <output>in</output></label><input type="number" inputmode="decimal" id="sh-bumper" min="0" max="3" step="0.01"></div>
+                <div class="field"><label for="sh-stroke">Shock travel <output>in</output></label><input type="number" inputmode="decimal" id="sh-stroke" min="2" max="12" step="0.01"></div>
+              </div>
+              <p>Shock travel is Strange's 18.71 extended less 12.2 compressed. The springs' rate comes from Setup (150 lb/in).</p>
+            </li>
+          </ol>
+        </div>
+        <div class="shock-col">
+          <div class="shock-box" id="sh-room">
+            <h3>What you've got</h3>
+            <div class="big-reads">
+              <div class="big-read"><span>Room to separate</span><b id="sh-E">&ndash;</b><small id="sh-E2"></small></div>
+              <div class="big-read"><span>Room to squat</span><b id="sh-C">&ndash;</b><small id="sh-C2"></small></div>
+              <div class="big-read"><span>Into its travel</span><b id="sh-pct">&ndash;</b><small id="sh-pct2"></small></div>
+              <div class="big-read"><span>Each spring holds</span><b id="sh-load">&ndash;</b><small id="sh-load2"></small></div>
+            </div>
+            <div class="travel" id="sh-travel"></div>
+            <p class="note" id="sh-travel-key" hidden>Black line: ride height. Lane color: what your launch uses, separation to the right and squat to the left. Green: where ride height should sit. Gray: bump stop. Red: coil bind.</p>
+            <p id="sh-room-note"></p>
+          </div>
+          <div class="shock-box" id="sh-launch">
+            <h3>Your launch</h3>
+            <div class="lane-pick"><span class="label">Size it for</span><div class="seg" id="sh-lane" role="group" aria-label="Lane to size the shocks for"></div></div>
+            <p id="sh-launch-out">Working&hellip;</p>
+          </div>
+          <div class="shock-box" id="sh-set">
+            <h3>Where to set it</h3>
+            <p id="sh-set-out"></p>
+            <div class="field"><label for="sh-tpi">Threads per inch on the shock body, to count turns <output>optional</output></label><input type="number" inputmode="decimal" id="sh-tpi" min="4" max="40" step="1"></div>
+            <div class="shock-actions"><button class="btn btn-go" type="button" id="sh-use" disabled>Use in the model</button><span class="note" id="sh-use-note"></span></div>
+          </div>
+        </div>
+        <div class="wide shock-box" id="sh-pass">
+          <h3>After a pass</h3>
+          <p><strong>Before the pass</strong>, with the driver in the car: push the zip tie down the shaft against the shock's seal, and slide both marker rings against the guide. <strong>After the pass</strong>, back at ride height, caliper each gap.</p>
+          <div class="pair">
+            <div class="field"><label for="sh-ringSep">Separation ring to guide <output>in</output></label><input type="number" inputmode="decimal" id="sh-ringSep" min="0" max="12" step="0.01"></div>
+            <div class="field"><label for="sh-ringSqu">Squat ring to guide <output>in</output></label><input type="number" inputmode="decimal" id="sh-ringSqu" min="0" max="12" step="0.01"></div>
+            <div class="field"><label for="sh-zip">Zip tie to seal <output>in</output></label><input type="number" inputmode="decimal" id="sh-zip" min="0" max="12" step="0.01"></div>
+          </div>
+          <p id="sh-pass-out"></p>
+          <div class="shock-actions"><button class="btn" type="button" id="sh-save" disabled>Save this pass</button><span class="note" id="sh-save-note"></span></div>
+          <div class="pass-log" id="sh-log"></div>
+        </div>
+      </div>
+    </section>
+
     <section class="view view-guide" aria-label="Guide">
       <div class="guide-grid">
         <div class="card wide">
@@ -749,6 +922,7 @@ legend { padding: 0; margin-bottom: 2px; }
     <button type="button" data-view="traces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5l5-6 4 3.5 5.5-8L21 9"/><path d="M3 20.5h18"/></svg>Traces</button>
     <button type="button" data-view="results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11.5h6M9 15.5h3.5"/></svg>Results</button>
     <button type="button" data-view="setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M18 6h2M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15.5" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></svg>Setup</button>
+    <button type="button" data-view="shock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5v3.5"/><path d="M7 5h10"/><path d="M8 7.5l8 2-8 2 8 2-8 2"/><path d="M7 17h10"/><path d="M12 17v2"/><circle cx="12" cy="21" r="1.6"/></svg>Shock</button>
     <button type="button" data-view="guide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.6v.01" stroke-width="2.6"/></svg>Guide</button>
   </nav>
 </div>
