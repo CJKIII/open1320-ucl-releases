@@ -630,19 +630,24 @@ legend { padding: 0; margin-bottom: 2px; }
         </fieldset>
         <fieldset>
           <legend class="label">Suspension</legend>
-          <div class="field"><label for="rearShock">Rear shock rebound</label>
-            <select id="rearShock">
-              <option value="0.15">Loose</option>
-              <option value="0.35">Medium</option>
-              <option value="0.6">Firm</option>
-            </select></div>
+          <p class="note">Rear shocks, eye to eye (Strange single-adjustable, 10 extension clicks):</p>
+          <div class="field"><label for="rearShockExt">Fully extended <output>in</output></label><input type="number" inputmode="decimal" id="rearShockExt" min="8" max="30" step="0.01"></div>
+          <div class="field"><label for="rearShockCol">Fully collapsed <output>in</output></label><input type="number" inputmode="decimal" id="rearShockCol" min="6" max="26" step="0.01"></div>
+          <div class="field"><label for="rearShockRide">At ride height, with driver <output>in</output></label><input type="number" inputmode="decimal" id="rearShockRide" min="6" max="30" step="0.01"></div>
+          <div class="field"><label for="rearClick">Extension click <output>1&ndash;10</output></label><input type="number" inputmode="numeric" id="rearClick" min="1" max="10" step="1"></div>
+          <div class="field"><label for="clickOne">Click 1 is</label>
+            <select id="clickOne">
+              <option value="loose">Loosest (10 is stiffest)</option>
+              <option value="stiff">Stiffest (10 is loosest)</option>
+            </select>
+            <p class="note" id="shock-note"></p></div>
           <div class="field"><label for="frontShock">Front shocks</label>
             <select id="frontShock">
               <option value="loose">90/10, easy extension</option>
               <option value="medium">Street, even valving</option>
             </select></div>
           <div class="field"><label for="frontExt">Front travel to top-out <output>in</output></label><input type="number" inputmode="decimal" id="frontExt" min="1" max="8" step="0.25"></div>
-          <div class="field"><label for="rearSpring">Rear springs, each <output>lb/in</output></label><input type="number" inputmode="numeric" id="rearSpring" min="50" max="600" step="5"></div>
+          <div class="field"><label for="rearSpring">Rear spring rate, each <output>lb/in</output></label><input type="number" inputmode="numeric" id="rearSpring" min="50" max="600" step="5"></div>
           <div class="field"><label for="rearMount">Rear springs sit</label>
             <select id="rearMount">
               <option value="axle">On the axle (coilovers)</option>

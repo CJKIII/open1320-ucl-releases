@@ -21,7 +21,10 @@
   const PRESETS = {
     mine: {
       weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28,
-      rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
+      // rear: Strange single-adjustable (10 extension clicks) coilovers, 10 in 150 lb/in springs.
+      // Lengths are Strange's 17.15 / 11.64 until measured.
+      rearShockExt: 17.15, rearShockCol: 11.64, rearShockRide: 14.0, rearClick: 5, clickOne: 'loose',
+      frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
       launchMode: 'foot', preloadLb: 1500, as: [27, 100, 110, 120],
       // full pass: 4L80E, 3.73 gears, turbo LQ4 power peak and shift point, New Edge coupe aero
       peakRpm: 5800, shiftRpm: 6300, gears: '2.48, 1.48, 1.00, 0.75', rearGear: 3.73, stall: 4200, cd: 0.38, area: 22,
@@ -61,6 +64,14 @@
   // Rear spring motion ratio: coilovers on the axle move almost 1:1 with the wheel; the stock spring
   // pocket on the lower arm sits about 72% of the way out from the arm's pivot.
   const SPRING_MR = { axle: 0.95, arm: 0.72 };
+  const SHOCK_MR = 0.95; // rear shock on the axle tube: shock travel per inch of wheel travel
+  // Rear shock travel at the wheel from its lengths: up to full extension (separation) and down to collapsed.
+  function rearTravel(f) {
+    const ride = clamp(+f.rearShockRide, +f.rearShockCol, +f.rearShockExt);
+    return { ext: (f.rearShockExt - ride) / SHOCK_MR, comp: (ride - f.rearShockCol) / SHOCK_MR };
+  }
+  // Extension click 1-10 to a damping ratio, loose 0.10 to stiff 0.70 (Strange doesn't publish the curves).
+  const clickZeta = f => { const c = clamp(Math.round(+f.rearClick || 5), 1, 10), u = (f.clickOne === 'stiff' ? 10 - c : c - 1) / 9; return 0.1 + 0.6 * u; };
   const FRONT_GRIP = 0.9; // front tire grip when holding the car on the brake
   const FIXED = {
     unsprungF: 110, unsprungR: 260, frontTireDia: 26, rearTireK: 2200, frontTireK: 2400, frontRate: 220, di: 1.05,
@@ -69,10 +80,11 @@
   };
   const FRONT_SHOCKS = { loose: { ext: 0.12, comp: 0.7 }, medium: { ext: 0.3, comp: 0.5 } };
   const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchRpm', 'launchBoost', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb',
+    'rearShockExt', 'rearShockCol', 'rearShockRide', 'rearClick',
     'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area', 'peakBoost', 'fullBoostRpm'];
   // "2.48, 1.48, 1.00, 0.75" -> [2.48, 1.48, 1, 0.75]; anything unreadable is dropped
   const parseGears = txt => String(txt || '').split(/[\s,;\/]+/).map(parseFloat).filter(v => v > 0.3 && v < 8).slice(0, 8);
-  const SELECT_FIELDS = ['track', 'rearShock', 'frontShock', 'rearMount', 'launchMode'];
+  const SELECT_FIELDS = ['track', 'clickOne', 'frontShock', 'rearMount', 'launchMode'];
 
   const S = {
     form: JSON.parse(JSON.stringify(FORM_DEFAULTS)),
@@ -109,7 +121,8 @@
     return {
       ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, rwhp: f.rwhp,
       launchRpm: f.launchRpm, launchBoost: Math.min(f.launchBoost, f.peakBoost), peakBoost: f.peakBoost, fullBoostRpm: f.fullBoostRpm,
-      mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: +f.rearShock, frontExtZeta: fs.ext, frontCompZeta: fs.comp,
+      mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: clickZeta(f), frontExtZeta: fs.ext, frontCompZeta: fs.comp,
+      rearExt: Math.max(0.25, rearTravel(f).ext), rearComp: Math.max(0.25, rearTravel(f).comp),
       frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
       gears: parseGears(f.gears), rearGear: f.rearGear, stall: f.stall, peakRpm: f.peakRpm, shiftRpm: f.shiftRpm, cd: f.cd, area: f.area,
     };
@@ -198,7 +211,7 @@
     $('#gears').value = f.gears;
     f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
     f.bars.forEach((b, i) => { for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = b[k]; });
-    syncStagingFields(f); syncLaneSets(f); updateLaunchNote(f);
+    syncStagingFields(f); syncLaneSets(f); updateLaunchNote(f); updateShockNote(f);
   }
   const fmtPsi = v => `${+(+v).toFixed(1)}`;
   // What the launch numbers work out to: the hit off the line in each gear, and where the engine goes
@@ -214,6 +227,14 @@
         ? `On ${b} psi the engine can only hold about ${fmtInt(hold)} rpm against this converter, so it gets pulled down from ${fmtInt(lr)} when you let go.`
         : `On ${b} psi it holds right about ${fmtInt(lr)} against this converter.`;
     el.textContent = `Hits the tires with ${hits.join(', ')} (${fmtInt(li.lb)} lb in 1st). ${flash}`;
+  }
+  // What the shock lengths and click work out to.
+  function updateShockNote(f) {
+    const el = $('#shock-note'); if (!el) return;
+    const tr = rearTravel(f), ride = +f.rearShockRide;
+    const off = ride > +f.rearShockExt || ride < +f.rearShockCol ? ' Ride-height length is outside the shock\'s travel, so it\'s held at the end.' : '';
+    const z = clickZeta(f), feel = z < 0.25 ? 'loose' : z < 0.45 ? 'medium' : 'stiff';
+    el.textContent = `At the wheel: ${tr.ext.toFixed(2)} in of separation to top-out, ${tr.comp.toFixed(2)} in of squat to collapsed (no bump stop counted). Click ${Math.round(+f.rearClick)} is ${feel} extension.${off}`;
   }
   function syncStagingFields(f) {
     const foot = f.launchMode === 'foot';
@@ -1266,7 +1287,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     // Setup edits are a draft: the lanes only re-run when Confirm is tapped (or Enter / Go on the keyboard).
     const onForm = () => {
       const f = readForm();
-      syncStagingFields(f); updateLaneCalcs(f); updateLaunchNote(f);
+      syncStagingFields(f); updateLaneCalcs(f); updateLaunchNote(f); updateShockNote(f);
       setDraft(f);
     };
     $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });

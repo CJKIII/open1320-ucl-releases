@@ -2,10 +2,11 @@
 
 ## New in this build
 
-- **Anti-squat − / + on each lane**, right on the Launch screen, 2% a tap. A **My bars** lane switches to a plain % starting from what its bars work out to.
+- **Your real rear shocks.** Setup → Suspension takes the shock's fully extended, fully collapsed and ride-height lengths (eye to eye) and the extension click, 1–10. The app works out how far the rear can separate and squat, and how stiff the extension is. It starts from Strange's single-adjustable 17.15 / 11.64, so put in your own numbers.
 
 ## Also in recent builds
 
+- **Anti-squat − / + on each lane**, right on the Launch screen, 2% a tap. A **My bars** lane switches to a plain % starting from what its bars work out to.
 - **Launch bar on the Launch screen.** Change launch rpm and 2-step boost with − and +, switch foot brake or transbrake, and pick the track prep without going into Setup. The lanes re-run half a second after you stop tapping.
 - **1st / 2nd / 3rd on each lane**, right on the Launch screen.
 - **Launch rpm and boost.** In Setup → Launch, put in your 2-step rpm and the boost it builds there. With full boost and the rpm it's all in by (Engine and gearing), the app works out the hit off the line from the converter and gears. The note under the boost box shows it in 1st, 2nd and 3rd.
