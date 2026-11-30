@@ -17,14 +17,16 @@
 
   // "mine": 2004 V6 Mustang, iron 6.0 LQ4 with a 7875 turbo and 4in front-mount intercooler, 4L80E,
   // 3.73 gears, tubular front end, 10 gal trunk cell, full interior. Weights are estimates from the parts list.
-  // Launch hit 1.75 g is the estimate for 2,800 rpm on 5 psi off the foot brake.
+  // Leaves at 2,800 rpm on 5 psi off the foot brake.
   const PRESETS = {
     mine: {
-      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, launchG: 1.75, rwhp: 800, track: '2.2', rearTireDia: 28,
+      weight: 3550, wb: 101.3, cg: 20.8, frontPct: 58.4, rwhp: 800, track: '2.2', rearTireDia: 28,
       rearShock: '0.35', frontShock: 'loose', frontExt: 4, rearSpring: 150, rearMount: 'axle', icLen: 55,
       launchMode: 'foot', preloadLb: 1500, as: [27, 100, 110, 120],
       // full pass: 4L80E, 3.73 gears, turbo LQ4 power peak and shift point, New Edge coupe aero
-      peakRpm: 5800, shiftRpm: 6300, gears: '2.48, 1.48, 1.00, 0.75', rearGear: 3.73, stall: 3500, cd: 0.38, area: 22,
+      peakRpm: 5800, shiftRpm: 6300, gears: '2.48, 1.48, 1.00, 0.75', rearGear: 3.73, stall: 4200, cd: 0.38, area: 22,
+      // launch: 2-step rpm and the boost it builds there; full boost and the rpm it's all in by
+      launchRpm: 2800, launchBoost: 5, peakBoost: 22, fullBoostRpm: 4800,
     },
     fox:  { weight: 3250, wb: 100.5, cg: 20.5, frontPct: 56 },
     sn95: { weight: 3450, wb: 101.3, cg: 20.5, frontPct: 57 },
@@ -34,16 +36,18 @@
   const MAX_LANES = 4;
   // count: lanes on screen. mode[i]: 'pct' (anti-squat %, bars solved from the IC length) or
   // 'bars' (the lane's own bar layout in bars[i], see SIM.build).
-  const FORM_DEFAULTS = { preset: 'mine', ...PRESETS.mine, count: 4, mode: ['pct', 'pct', 'pct', 'pct'], bars: [] };
+  const FORM_DEFAULTS = { preset: 'mine', ...PRESETS.mine, count: 4, mode: ['pct', 'pct', 'pct', 'pct'], bars: [], startGear: [1, 1, 1, 1] };
   const BAR_FIELDS = [
     ['lLen', 'Length', 6, 40], ['lAxle', 'Axle height', 2, 30], ['lFrame', 'Frame height', 2, 30],
     ['uLen', 'Length', 4, 40], ['uAxle', 'Axle height', 2, 36], ['uFrame', 'Frame height', 2, 36],
   ];
   const COUNT_WORDS = ['', 'one launch', 'two launches', 'three launches', 'four launches'];
+  const ORD = ['', '1st', '2nd', '3rd', '4th'];
   // Fill lane data missing from older saved setups.
   function ensureLanes(f) {
     f.count = clamp(Math.round(+f.count || MAX_LANES), 1, MAX_LANES);
     f.mode = Array.from({ length: MAX_LANES }, (_, i) => (f.mode && f.mode[i] === 'bars' ? 'bars' : 'pct'));
+    f.startGear = Array.from({ length: MAX_LANES }, (_, i) => clamp(Math.round(+(f.startGear && f.startGear[i]) || 1), 1, 3));
     const p = toParams(f);
     f.bars = Array.from({ length: MAX_LANES }, (_, i) => {
       const b = f.bars && f.bars[i];
@@ -51,7 +55,8 @@
     });
     return f;
   }
-  const laneSpec = (f, i) => (f.mode[i] === 'bars' ? { bars: f.bars[i] } : f.as[i]);
+  // the lane's bars (or anti-squat %) and the gear it leaves in
+  const laneSpec = (f, i) => ({ ...(f.mode[i] === 'bars' ? { bars: f.bars[i] } : { as: f.as[i] }), gear: f.startGear[i] });
   const laneSpecs = f => Array.from({ length: f.count }, (_, i) => laneSpec(f, i));
   // Rear spring motion ratio: coilovers on the axle move almost 1:1 with the wheel; the stock spring
   // pocket on the lower arm sits about 72% of the way out from the arm's pivot.
@@ -63,8 +68,8 @@
     decay: 0.25, rampT: 0.07, cTire: 9000, relax: 0.3, rearCompZeta: 0.35,
   };
   const FRONT_SHOCKS = { loose: { ext: 0.12, comp: 0.7 }, medium: { ext: 0.3, comp: 0.5 } };
-  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchG', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb',
-    'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area'];
+  const NUM_FIELDS = ['weight', 'wb', 'cg', 'frontPct', 'launchRpm', 'launchBoost', 'rwhp', 'rearTireDia', 'frontExt', 'rearSpring', 'icLen', 'preloadLb',
+    'peakRpm', 'shiftRpm', 'rearGear', 'stall', 'cd', 'area', 'peakBoost', 'fullBoostRpm'];
   // "2.48, 1.48, 1.00, 0.75" -> [2.48, 1.48, 1, 0.75]; anything unreadable is dropped
   const parseGears = txt => String(txt || '').split(/[\s,;\/]+/).map(parseFloat).filter(v => v > 0.3 && v < 8).slice(0, 8);
   const SELECT_FIELDS = ['track', 'rearShock', 'frontShock', 'rearMount', 'launchMode'];
@@ -102,7 +107,8 @@
   function toParams(f) {
     const fs = FRONT_SHOCKS[f.frontShock] || FRONT_SHOCKS.loose;
     return {
-      ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, launchG: f.launchG, rwhp: f.rwhp,
+      ...FIXED, weight: f.weight, wb: f.wb, cg: f.cg, frontPct: f.frontPct, rwhp: f.rwhp,
+      launchRpm: f.launchRpm, launchBoost: Math.min(f.launchBoost, f.peakBoost), peakBoost: f.peakBoost, fullBoostRpm: f.fullBoostRpm,
       mu: +f.track, rearTireDia: f.rearTireDia, rearExtZeta: +f.rearShock, frontExtZeta: fs.ext, frontCompZeta: fs.comp,
       frontExt: f.frontExt, rearRate: 2 * f.rearSpring * Math.pow(SPRING_MR[f.rearMount] || 0.95, 2), icLen: f.icLen,
       gears: parseGears(f.gears), rearGear: f.rearGear, stall: f.stall, peakRpm: f.peakRpm, shiftRpm: f.shiftRpm, cd: f.cd, area: f.area,
@@ -136,6 +142,13 @@
         const b = document.createElement('button'); b.type = 'button'; b.dataset.mode = v; b.textContent = t; seg.append(b);
       }
       head.append(name, seg);
+      const grow = document.createElement('div'); grow.className = 'gear-row';
+      const glab = document.createElement('span'); glab.className = 'gear-lab'; glab.textContent = 'Leaves in';
+      const gseg = document.createElement('div'); gseg.className = 'seg gear-seg'; gseg.setAttribute('role', 'group'); gseg.setAttribute('aria-label', `Lane ${i + 1} leaves in`);
+      for (const g of [1, 2, 3]) {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.gear = g; b.textContent = ORD[g]; gseg.append(b);
+      }
+      grow.append(glab, gseg);
       const pct = document.createElement('div'); pct.className = 'mode-pct';
       pct.append(numField(`as${i}`, 'Anti-squat', 0, 300, 1, '%'));
       const bars = document.createElement('div'); bars.className = 'mode-bars bar-grid';
@@ -149,7 +162,7 @@
         bars.append(fld);
       });
       const calc = document.createElement('p'); calc.className = 'note lane-calc'; calc.id = `calc${i}`;
-      set.append(head, pct, bars, calc); box.append(set);
+      set.append(head, grow, pct, bars, calc); box.append(set);
     }
   }
   function syncLaneSets(f) {
@@ -159,6 +172,11 @@
       set.querySelector('.mode-pct').hidden = bars;
       set.querySelector('.mode-bars').hidden = !bars;
       set.querySelectorAll('.mode-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === f.mode[i])));
+      const nG = parseGears(f.gears).length || 4;
+      set.querySelectorAll('.gear-seg button').forEach(b => {
+        b.setAttribute('aria-pressed', String(+b.dataset.gear === f.startGear[i]));
+        b.disabled = +b.dataset.gear > nG;
+      });
     });
     $$('.lanecount button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === f.count)));
     updateLaneCalcs(f);
@@ -180,8 +198,22 @@
     $('#gears').value = f.gears;
     f.as.forEach((v, i) => { $(`#as${i}`).value = v; });
     f.bars.forEach((b, i) => { for (const [k] of BAR_FIELDS) $(`#b${i}-${k}`).value = b[k]; });
-    $('#launchG-out').textContent = `${(+f.launchG).toFixed(2)} g`;
-    syncStagingFields(f); syncLaneSets(f);
+    syncStagingFields(f); syncLaneSets(f); updateLaunchNote(f);
+  }
+  const fmtPsi = v => `${+(+v).toFixed(1)}`;
+  // What the launch numbers work out to: the hit off the line in each gear, and where the engine goes
+  // when you let go (flashes up on the boost it has, or gets pulled down by the converter).
+  function updateLaunchNote(f) {
+    const el = $('#launch-note'); if (!el) return;
+    const p = toParams(f), n = Math.min(3, parseGears(f.gears).length || 4);
+    const hits = [1, 2, 3].slice(0, n).map(g => `${SIM.launchInfo(p, g).g.toFixed(2)} g in ${ORD[g]}`);
+    const li = SIM.launchInfo(p, 1), hold = Math.round(li.holdRpm / 10) * 10, lr = +f.launchRpm, b = fmtPsi(p.launchBoost);
+    const flash = hold > lr + 50
+      ? `Off the 2-step on ${b} psi it flashes up to about ${fmtInt(hold)} rpm, and boost builds from there.`
+      : hold < lr - 50
+        ? `On ${b} psi the engine can only hold about ${fmtInt(hold)} rpm against this converter, so it gets pulled down from ${fmtInt(lr)} when you let go.`
+        : `On ${b} psi it holds right about ${fmtInt(lr)} against this converter.`;
+    el.textContent = `Hits the tires with ${hits.join(', ')} (${fmtInt(li.lb)} lb in 1st). ${flash}`;
   }
   function syncStagingFields(f) {
     const foot = f.launchMode === 'foot';
@@ -194,7 +226,7 @@
   function readForm() {
     // starts from the unconfirmed draft when there is one (it holds the lane mode switches)
     const base = S.draft || S.form;
-    const f = { ...base, as: [...base.as], mode: [...base.mode], bars: base.bars.map(b => ({ ...b })) };
+    const f = { ...base, as: [...base.as], mode: [...base.mode], startGear: [...base.startGear], bars: base.bars.map(b => ({ ...b })) };
     f.preset = $('#preset').value;
     for (const k of NUM_FIELDS) {
       const el = $('#' + k), v = parseFloat(el.value);
@@ -282,7 +314,7 @@
   function summarize(res, g) {
     const r = res.rec;
     const hold = res.hold || null;
-    const o = { pass: res.slip || {}, t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hookG: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
+    const o = { pass: res.slip || {}, t60: res.t60, staticNr: g.staticNr, holdRise: hold ? hold.sr : 0, holdAs: hold ? hold.as : null, hook: null, peakNr: 0, peakNrT: 0, maxSqu: 0, maxRise: 0, maxLift: 0, maxLiftT: 0,
       peakG: 0, peakGT: 0, spinT: 0, asMin: Infinity, asMax: -Infinity, nr10: g.staticNr, dipPct: 0 };
     for (const s of r) {
       if (s.t < 0) continue; // staging on the brake
@@ -366,10 +398,10 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   function findHookLimits() {
     const seq = ++hookSeq;
     const p = toParams(S.form), asList = laneSpecs(S.form), opts = simOpts(S.form);
-    S.lanes.forEach(l => { l.sum.hookG = null; });
+    S.lanes.forEach(l => { l.sum.hook = null; });
     runJob('hook', p, asList, opts).then(out => {
       if (seq !== hookSeq || out.length !== S.lanes.length) return;
-      S.lanes.forEach((l, i) => { l.sum.hookG = out[i]; });
+      S.lanes.forEach((l, i) => { l.sum.hook = out[i]; });
       renderSlip();
     });
   }
@@ -381,7 +413,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
       l.rec = res.rec; l.g = geomInches(res.m); l.sum = summarize(res, l.g);
       l.puffs = buildPuffs(res.rec); l.rubber = buildRubber(res.rec);
       l.el.asText.textContent = `${Math.round(l.as)}%`;
-      l.el.asSmall.textContent = l.bars ? 'AS · my bars' : 'anti-squat';
+      l.gear = S.form.startGear[i];
+      l.el.asSmall.textContent = `${l.bars ? 'AS · my bars' : 'anti-squat'} · ${ORD[l.gear]}`;
       l.last = {};
     });
     fillLaneEt();
@@ -427,7 +460,7 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
   }
   function updateChip() {
     const f = S.form;
-    const chip = `${PRESET_SHORT[f.preset] || 'Custom'} · ${(+f.launchG).toFixed(2)} g · ${f.launchMode === 'foot' ? 'Foot brake' : (TRACK_SHORT[f.track] || '')}`;
+    const chip = `${PRESET_SHORT[f.preset] || 'Custom'} · ${fmtInt(f.launchRpm)} on ${fmtPsi(f.launchBoost)} psi · ${f.launchMode === 'foot' ? 'Foot brake' : (TRACK_SHORT[f.track] || '')}`;
     $('#setup-chip').textContent = chip;
     $('#setup-chip').setAttribute('aria-label', `Setup: ${chip}. Open setup sheet`);
   }
@@ -895,13 +928,16 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     const t60s = L.map(l => l.sum.t60 || Infinity), best = Math.min(...t60s);
     const maxDip = Math.max(...L.map(l => l.sum.dipPct));
     const W = S.form.weight;
-    const hookTxt = l => (l.sum.hookG == null ? 'working…' : l.sum.hookG <= 0 ? 'under 0.6 g' : l.sum.hookG >= 2.6 ? '2.6 g or more' : `${l.sum.hookG.toFixed(2)} g`);
+    const r50 = v => fmtInt(Math.floor(v / 50) * 50);
+    const hookPsi = l => { const h = l.sum.hook; return !h ? 'working…' : h.psi.none ? 'spins at 0 psi' : h.psi.top ? `all ${fmtPsi(h.psi.v)} psi` : `${fmtPsi(Math.floor(h.psi.v * 2) / 2)} psi`; };
+    const hookRpm = l => { const h = l.sum.hook; return !h ? 'working…' : h.rpm.none ? 'spins at any' : h.rpm.top ? `any, to ${fmtInt(Math.round(h.rpm.hold / 10) * 10)}` : `${r50(h.rpm.v)} rpm`; };
     const rows = [
       ...(S.staged ? [
         ['Rear rise on the foot brake', l => signedIn(l.sum.holdRise), l => 'before the green'],
         ['Anti-squat at the line', l => `${Math.round(l.sum.holdAs)}%`, l => 'after loading up'],
       ] : []),
-      ['Biggest launch hit that hooks', hookTxt, l => (l.sum.hookG > 0 && l.sum.hookG < 2.6 ? `${fmtInt(l.sum.hookG * W)} lb at the tires` : `this run: ${(+S.form.launchG).toFixed(2)} g`)],
+      ['Most 2-step boost that hooks', hookPsi, () => `at ${fmtInt(S.form.launchRpm)} rpm`],
+      ['Highest launch rpm that hooks', hookRpm, () => `on ${fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost))} psi`],
       ['Time to 60 ft, from a dead stop', l => (l.sum.t60 ? `${l.sum.t60.toFixed(3)} s` : 'over 2.8 s'), null, l => L.length > 1 && l.sum.t60 && l.sum.t60 - best < 0.0015],
       ...[['330 ft', 't330'], ['1/8 mile ET', 't660', 'mph660'], ['1,000 ft', 't1000'], ['1/4 mile ET', 't1320', 'mph1320']].map(([name, k, mk]) => {
         const bestK = Math.min(...L.map(l => l.sum.pass[k] || Infinity));
@@ -966,11 +1002,18 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     if (s.dipPct === maxDip && s.dipPct > 20) out.push(`Right after the hit it gives back ${Math.round(s.dipPct)}% of its peak tire load${S.lanes.length > 1 ? `, the biggest swing of the ${['', '', 'two', 'three', 'four'][S.lanes.length]}` : ''}. On a marginal track that swing is where tire shake starts.`);
     if (S.lanes.length > 1 && s.t60 && Number.isFinite(best) && s.t60 - best > 0.01) out.push(`Reaches 60 ft ${(s.t60 - best).toFixed(3)} s behind the quickest lane.`);
     if (s.pass.t660) out.push(`It runs ${fmtEt(s.pass.t660, s.pass.mph660)} mph in the 1/8${s.pass.t1320 ? ` and ${fmtEt(s.pass.t1320, s.pass.mph1320)} mph in the 1/4` : ''}.`);
-    if (s.hookG != null && s.hookG > 0 && s.hookG < 2.6) {
-      const g = +S.form.launchG;
-      out.push(s.hookG >= g
-        ? `It would still hook with up to ${s.hookG.toFixed(2)} g of hit; this run uses ${g.toFixed(2)} g.`
-        : `To hook it needs the hit at ${s.hookG.toFixed(2)} g or less; this run uses ${g.toFixed(2)} g.`);
+    if (s.hook) {
+      const lr = fmtInt(S.form.launchRpm), b = fmtPsi(Math.min(S.form.launchBoost, S.form.peakBoost)), hp = s.hook.psi, hr = s.hook.rpm;
+      const hold = fmtInt(Math.round(hr.hold / 10) * 10);
+      if (hp.none && hr.none) out.push(`It spins at any launch rpm and any 2-step boost: with this little anti-squat (or this track) the hit is more than the tire takes. Go up on anti-squat or leave in a taller gear.`);
+      else {
+      out.push(hp.top ? `At ${lr} rpm it hooks with all ${fmtPsi(hp.v)} psi on the 2-step.`
+        : hp.none ? `At ${lr} rpm it spins even with no boost on the 2-step, so the rpm is the problem.`
+          : `At ${lr} rpm it hooks with up to ${fmtPsi(Math.floor(hp.v * 2) / 2)} psi on the 2-step; you're on ${b}.`);
+      out.push(hr.top ? `On ${b} psi it hooks at any launch rpm it can hold, up to about ${hold}.`
+        : hr.none ? `On ${b} psi it spins whatever the launch rpm, because it flashes to about ${hold} as soon as you let go. Take boost out.`
+          : `On ${b} psi it hooks leaving at ${fmtInt(Math.floor(hr.v / 50) * 50)} rpm or lower.`);
+      }
     }
     return out.join(' ');
   }
@@ -1159,9 +1202,8 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     $('#setup-chip').addEventListener('click', () => setView('setup'));
     // Setup edits are a draft: the lanes only re-run when Confirm is tapped (or Enter / Go on the keyboard).
     const onForm = () => {
-      $('#launchG-out').textContent = `${(+$('#launchG').value).toFixed(2)} g`;
       const f = readForm();
-      syncStagingFields(f); updateLaneCalcs(f);
+      syncStagingFields(f); updateLaneCalcs(f); updateLaunchNote(f);
       setDraft(f);
     };
     $('#setup').addEventListener('input', e => { if (e.target.id !== 'preset') onForm(); });
@@ -1176,6 +1218,12 @@ postMessage({id:d.id,out:out});}catch(err){postMessage({id:d.id,error:String(err
     }));
     // each lane: plain anti-squat % or its own bars
     $('#as-inputs').addEventListener('click', e => {
+      const gb = e.target.closest('.gear-seg button');
+      if (gb) {
+        const gi = +gb.closest('.lane-set').dataset.i, f = readForm();
+        if (f.startGear[gi] === +gb.dataset.gear) return;
+        f.startGear[gi] = +gb.dataset.gear; setDraft(f); syncLaneSets(f); return;
+      }
       const b = e.target.closest('.mode-seg button'); if (!b) return;
       const i = +b.closest('.lane-set').dataset.i, mode = b.dataset.mode;
       const f = readForm(); if (f.mode[i] === mode) return;

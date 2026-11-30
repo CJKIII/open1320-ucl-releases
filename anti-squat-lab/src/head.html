@@ -287,6 +287,10 @@ legend { padding: 0; margin-bottom: 2px; }
 .lane-set-name { display: inline-flex; align-items: center; gap: 8px; font: 700 1.1rem/1 var(--font-display); letter-spacing: 0.02em; }
 .lane-set-name i { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
 .mode-seg button { font-family: var(--font-body); min-width: 0; padding: 8px 10px; }
+.gear-row { display: flex; align-items: center; gap: 10px; }
+.gear-lab { font-size: 0.85rem; color: var(--ink-2); }
+.gear-seg button { font-family: var(--font-body); min-width: 0; padding: 8px 14px; }
+.gear-seg button:disabled { opacity: 0.4; cursor: default; }
 .bar-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .bar-grid .field label { font-size: 0.78rem; white-space: nowrap; }
 .bar-title { grid-column: 1 / -1; font: 600 0.72rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
@@ -553,7 +557,9 @@ legend { padding: 0; margin-bottom: 2px; }
             </select></div>
           <div class="field"><label for="preloadLb">Push held on the brake <output>lb</output></label><input type="number" inputmode="numeric" id="preloadLb" min="0" max="4000" step="50">
             <p class="note" id="preload-note"></p></div>
-          <div class="field"><label for="launchG">Launch hit at the tires <output id="launchG-out">1.60 g</output></label><input type="range" id="launchG" min="0.9" max="2.3" step="0.05"></div>
+          <div class="field"><label for="launchRpm">Launch rpm, on the 2-step <output>rpm</output></label><input type="number" inputmode="numeric" id="launchRpm" min="1500" max="8000" step="50"></div>
+          <div class="field"><label for="launchBoost">Boost it builds there <output>psi</output></label><input type="number" inputmode="decimal" id="launchBoost" min="0" max="60" step="0.5">
+            <p class="note" id="launch-note"></p></div>
           <div class="field"><label for="track">Track</label>
             <select id="track">
               <option value="2.2">Sticky prep, drag radials</option>
@@ -566,15 +572,17 @@ legend { padding: 0; margin-bottom: 2px; }
         <fieldset>
           <legend class="label">Engine and gearing</legend>
           <div class="field"><label for="rwhp">Peak rear-wheel horsepower <output>whp</output></label><input type="number" inputmode="numeric" id="rwhp" min="200" max="2000" step="10"></div>
+          <div class="field"><label for="peakBoost">Full boost <output>psi</output></label><input type="number" inputmode="decimal" id="peakBoost" min="1" max="60" step="0.5"></div>
+          <div class="field"><label for="fullBoostRpm">Full boost is in by <output>rpm</output></label><input type="number" inputmode="numeric" id="fullBoostRpm" min="1500" max="9000" step="100"></div>
           <div class="field"><label for="peakRpm">Rpm at peak power <output>rpm</output></label><input type="number" inputmode="numeric" id="peakRpm" min="3000" max="9000" step="100"></div>
           <div class="field"><label for="shiftRpm">Shift at <output>rpm</output></label><input type="number" inputmode="numeric" id="shiftRpm" min="3000" max="9500" step="100"></div>
           <div class="field"><label for="gears">Trans gear ratios, first to top</label><input type="text" inputmode="decimal" id="gears" spellcheck="false" placeholder="2.48, 1.48, 1.00, 0.75">
             <p class="note">Commas between gears. 4L80E 2.48, 1.48, 1.00, 0.75. TH400 2.48, 1.48, 1.00. Powerglide 1.76, 1.00.</p></div>
           <div class="field"><label for="rearGear">Rear gear <output>:1</output></label><input type="number" inputmode="decimal" id="rearGear" min="2.5" max="6.5" step="0.01"></div>
-          <div class="field"><label for="stall">Converter stall <output>rpm</output></label><input type="number" inputmode="numeric" id="stall" min="1500" max="7000" step="100"></div>
+          <div class="field"><label for="stall">Converter flash stall, on full boost <output>rpm</output></label><input type="number" inputmode="numeric" id="stall" min="1500" max="7000" step="100"></div>
           <div class="field"><label for="cd">Drag coefficient <output>Cd</output></label><input type="number" inputmode="decimal" id="cd" min="0.2" max="0.7" step="0.01"></div>
           <div class="field"><label for="area">Frontal area <output>sq ft</output></label><input type="number" inputmode="decimal" id="area" min="15" max="30" step="0.5"></div>
-          <p class="note">The launch hit sets the drive for the first half second. Then boost and the converter come up, and this engine curve and these gears carry the car through the 1/8 and 1/4. ET is from the green, with no reaction time.</p>
+          <p class="note">The hit comes from the converter: stalled at your launch rpm it pulls on the engine and hands about twice that to the trans. Let go and the engine flashes up on the boost it has, boost climbs to full by your full-boost rpm, and this engine curve and these gears carry the car through the 1/8 and 1/4. Peak power is at full boost. ET is from the green, with no reaction time.</p>
         </fieldset>
         <fieldset>
           <legend class="label">Suspension</legend>
@@ -647,7 +655,7 @@ legend { padding: 0; margin-bottom: 2px; }
           <ul>
             <li>Side-view model: sprung body with heave and pitch, front wheels, a solid rear axle on two bars, and tires that compress.</li>
             <li>Tire grip follows a slip curve with a peak near 15% slip. It loses grip past the peak and lets go under too much torque. The rear wheels spin up against the driveline.</li>
-            <li>The launch hit ramps in over 70 ms and fades as the converter couples. A horsepower cap applies as speed builds. Off the foot brake, it starts from the push already held at the line.</li>
+            <li>The launch hit comes from the converter. Its K factor is set from your flash stall on full boost; stalled at your launch rpm it pulls (rpm/K)&sup2; off the engine and multiplies it 2:1, fading to 1:1 as it couples. It ramps in over 70 ms. The engine's torque (your rwhp curve, scaled by boost) flashes it up from there, and boost follows a line from your 2-step psi to full boost at your full-boost rpm, about a quarter second behind. Off the foot brake, it starts from the push already held at the line.</li>
             <li>Foot-brake staging: the push held at the line is the part your rear brakes don't absorb, capped at what the front tires can hold (90% of front weight). Front anti-dive is taken as zero, so the front stays put on the brake. Measure your real rear lift on the brake and adjust the push until the lane matches it.</li>
             <li>Not modeled: wheelie bars, driveline wind-up, tire growth, roll and pinion angle, and how a tire reacts to being shock-loaded. Real tires punish a hard hit more than this model does on a marginal track.</li>
             <li>The S550 has independent rear suspension. Here it runs as a solid axle with the same wheelbase and weight, so read those results as a rough guide.</li>

@@ -2,13 +2,17 @@
 
 ## New in this build
 
+- **Launch rpm and boost.** In Setup → Launch, put in your 2-step rpm and the boost it builds there. With full boost and the rpm it's all in by (Engine and gearing), the app works out the hit off the line from the converter and gears. The note under the boost box shows it in 1st, 2nd and 3rd.
+- **Leave in 1st, 2nd or 3rd**, per lane: Setup → Lanes → **Leaves in**.
+- **What hooks:** the Results tab shows the most 2-step boost each lane takes at your launch rpm, and the highest launch rpm it takes on your boost.
+- **Converter stall** now means the rpm it flashes to on full boost.
+
+## Also in recent builds
+
 - **1/8 and 1/4 mile times.** Every lane now runs the whole pass and shows its 1/8 and 1/4 ET and trap mph. The Results tab has a time slip: 60 ft, 330, 1/8, 1,000 ft and 1/4. The quickest lane is marked **best**.
 - **Engine and gearing** in Setup: peak rwhp and the rpm it peaks at, shift rpm, trans gear ratios, rear gear, converter stall, drag coefficient and frontal area. It comes filled in for your car (4L80E, 3.73s).
 - **New Edge body.** The car on screen is now a 1999–04 Mustang coupe.
 - **Confirm button in Setup** (1.0.6): nothing re-runs until you tap **Confirm**.
-
-## Also in recent builds
-
 - **Blank lane fixed.** Changing the lane count no longer leaves a lane blank.
 - **Pick how many lanes show**, 1 to 4: Setup → Lanes, or the options button next to the timeline.
 - **Map your own bars.** In Setup → Lanes, switch any lane to **My bars** and type in each bar's length and its axle-end and frame-end heights. The app works out the instant center and the anti-squat, then launches that layout.

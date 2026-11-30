@@ -58,10 +58,14 @@ function simFactory() {
       fExt: p.frontExt * IN, fComp: 2.0 * IN, rExt: p.rearExt * IN, rComp: p.rearComp * IN,
       kStop: 25000 * LBF_IN, cStop: 120 * LBF / IN,
       la, lb, ua, ub, icx, icy, tan0,
-      J: p.wheelInertia, F0: p.launchG * W, P: p.rwhp * 745.7,
+      J: p.wheelInertia, P: p.rwhp * 745.7,
+      // launch: 2-step rpm and the boost it builds there; full boost and the rpm it is all in by
+      launchRpm: p.launchRpm || 3000, bPk: p.peakBoost == null ? 20 : p.peakBoost,
+      b0: Math.min(p.launchBoost == null ? 5 : p.launchBoost, p.peakBoost == null ? 20 : p.peakBoost),
+      rpmFull: p.fullBoostRpm || 4800,
       // drivetrain for the full pass: rwhp is at the wheels, so no extra driveline loss
       gears: Array.isArray(p.gears) && p.gears.length ? p.gears : [2.48, 1.48, 1.0, 0.75],
-      fg: p.rearGear || 3.73, stall: p.stall || 3500, rpk: p.peakRpm || 6000, rshift: p.shiftRpm || 6300,
+      fg: p.rearGear || 3.73, stall: p.stall || 4200, rpk: p.peakRpm || 6000, rshift: p.shiftRpm || 6300,
       cdA: (p.cd == null ? 0.38 : p.cd) * (p.area == null ? 22 : p.area) * 0.09290304,
       coupleRatio: p.coupleRatio, coupleV: p.coupleMph * 0.44704,
       sigma: (p.relax || 0.3), cTire: p.cTire == null ? 6000 : p.cTire, decay: p.decay || 0.25,
@@ -111,14 +115,32 @@ function simFactory() {
   // That's the usual gas-engine shape: torque peaks below the power peak and falls off past it.
   const powerShape = x => Math.max(0.05, x + x * x - x * x * x);
   const SHIFT_T = 0.16; // s of torque dip while the trans changes gear
-  const CONV_SLIP = 0.03; // converter slip once it's coupled
+  const ATM = 14.7; // psi
+  const ENG_I = 0.35; // kg m^2: crank, flexplate and converter impeller
+  const RPM = 9.5492966; // rad/s -> rpm
+  // Engine torque (N m, rwhp-referenced) at this rpm and boost: the rwhp curve is at full boost,
+  // and torque scales with manifold pressure (absolute).
+  function engTq(m, rpm, psi) {
+    return m.P * powerShape(rpm / m.rpk) * (Math.max(-ATM, psi) + ATM) / (m.bPk + ATM) / (Math.max(rpm, 300) / RPM);
+  }
+  // Boost the turbo holds at this rpm: the 2-step psi at the launch rpm, rising to full boost by the full-boost rpm.
+  function boostLine(m, rpm) {
+    if (m.rpmFull <= m.launchRpm + 50) return rpm >= m.launchRpm ? m.bPk : m.b0;
+    const u = clamp01((rpm - m.launchRpm) / (m.rpmFull - m.launchRpm));
+    return m.b0 + (m.bPk - m.b0) * u * u * (3 - 2 * u);
+  }
+  // Converter K factor (rpm / sqrt(N m)) from the stall: the rpm it flashes to with full-boost torque.
+  // Stalled, it soaks up (rpm/K)^2 from the engine and hands 2x that to the trans.
+  const convK = m => m.stall / Math.sqrt(engTq(m, m.stall, m.bPk));
+  const startGear = (m, spec) => Math.min(m.gears.length - 1, Math.max(0, ((spec && typeof spec === 'object' && spec.gear) || 1) - 1));
   const MARKS = [60, 330, 594, 660, 1000, 1254, 1320]; // ft; 594-660 and 1254-1320 are the mph traps
 
   function run(p, spec, opts = {}) {
     const m = build(p, spec);
     const tEnd = opts.tEnd || 2.6, recEvery = 0.002, stopFt = opts.stopFt || 80;
     const pass = !!opts.pass; // keep going to 1,320 ft after the detailed launch record
-    let gear = 0, shiftT = -9, rpm = m.stall;
+    const K = convK(m);
+    let gear = startGear(m, spec), shiftT = -9, rpm = m.launchRpm, boost = m.b0, Teng = 0, Tc = 0;
     const cross = {}, trace = []; let mi = 0, nextTrace = 0, xPrev = 0, tPrev = 0;
     // Optional foot-brake staging: from -holdT to 0 the front brakes hold the car while the rear
     // tires push with preloadLb (whatever gets past the rear brakes). Zero front anti-dive assumed.
@@ -152,23 +174,18 @@ function simFactory() {
       const Nr = dr > 0 ? Math.max(0, m.ktr * dr - m.ctr * zrd) : 0;
       // drive
       const tr = m.p.rampT || 0.07, ramp = t < 0 ? 0 : t < tr ? (t / tr) * (t / tr) * (3 - 2 * t / tr) : 1;
-      const wv = w * m.Rr, conv = Math.max(m.coupleRatio, 1 - (1 - m.coupleRatio) * wv / m.coupleV);
-      // engine: rpm from the wheel speed through the gears, held up at stall by the converter
-      const gr = m.gears[gear] * m.fg, drv = w * gr * 9.5492966;
-      rpm = Math.max(m.stall, drv / (1 - CONV_SLIP));
-      const conR = drv / rpm, torqueRatio = 1 + Math.max(0, 1 - conR / 0.9); // 2:1 at stall
-      const Pw = rpm > m.rshift + 250 ? 0 : m.P * powerShape(rpm / m.rpk); // rev limiter
-      let TwEng = Pw / (rpm * 0.10471976) * torqueRatio * gr;
+      // engine + converter. Stalled, the converter pulls (rpm/K)^2 off the engine and multiplies it 2:1;
+      // as the turbine (trans input) catches up the multiplication fades and it stops pulling near 1:1.
+      // Off the 2-step the engine's own torque at this boost flashes it up (or drags it down).
+      const gr = m.gears[gear] * m.fg, SR = w * gr * RPM / Math.max(rpm, 300);
+      Tc = (rpm / K) * (rpm / K) * (SR < 0.85 ? 1 : (1 - SR) / 0.15);
+      const torqueRatio = 1 + Math.max(0, 1 - SR / 0.9); // 2:1 stalled
+      Teng = rpm > m.rshift + 250 ? 0 : engTq(m, rpm, boost); // rev limiter
+      let TwEng = Tc * torqueRatio * gr;
       if (t - shiftT < SHIFT_T) TwEng *= 1 - 0.7 * Math.sin(Math.PI * (t - shiftT) / SHIFT_T);
       let Tw;
       if (t < 0) { const u = Math.min(1, (t + holdT) / holdRamp); Tw = Fpre * m.Rr * u * u * (3 - 2 * u); }
-      else {
-        // The launch hit sets the drive through the hit; the full engine curve comes in over
-        // 0.6-1.6 s as boost and the converter come up.
-        const hit = m.F0 * m.Rr * conv, u = clamp01((t - 0.6) / 1.0), s = u * u * (3 - 2 * u);
-        const full = Math.min(TwEng, hit + Math.max(0, TwEng - hit) * s);
-        Tw = Fpre * m.Rr + (full - Fpre * m.Rr) * ramp;
-      }
+      else Tw = Fpre * m.Rr + (TwEng - Fpre * m.Rr) * ramp;
       const slip = kap;
       const kapd = ((w * m.Rr - v) - Math.max(v, 0.5) * kap) / m.sigma;
       let Fx = muCurve(m, slip, Nr) * Nr + m.cTire * (Nr / m.Wr) * m.sigma * kapd;
@@ -195,7 +212,7 @@ function simFactory() {
 
       if (t < 0) hold = { sr: sr / IN, sf: sf / IN, as: geo.tanPhi * m.L / m.h0 * 100, Nr: Nr / LBF, Nf: Nf / LBF, Fx: Fx / LBF };
       if (pass && t >= 0 && t >= nextTrace - 1e-12) {
-        trace.push({ t, x: x / FT, mph: v * 2.2369363, rpm, gear: gear + 1 });
+        trace.push({ t, x: x / FT, mph: v * 2.2369363, rpm, gear: gear + 1, boost });
         nextTrace += 0.01;
       }
       if (detail && t >= nextRec - 1e-12) {
@@ -204,7 +221,7 @@ function simFactory() {
           sf: sf / IN, sr: sr / IN, Nf: Nf / LBF, Nr: Nr / LBF, slip, Fx: Fx / LBF, wAng,
           frontLift: Math.max(0, (zf - m.df0) / IN), as: geo.tanPhi * m.L / m.h0 * 100,
           ic: { x: geo.ic.x / IN, y: geo.ic.y / IN },
-          dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN, rpm, gear: gear + 1,
+          dr: Math.max(0, dr) / IN, df: Math.max(0, df) / IN, rpm, gear: gear + 1, boost,
         });
         nextRec += recEvery;
       }
@@ -216,6 +233,11 @@ function simFactory() {
       zrd += zrdd * dt; zr += zrd * dt;
       kap += kapd * dt;
       w += wd * dt; if (w < 0) w = 0; wAng += w * dt;
+      if (t >= 0) {
+        rpm += (Teng - Tc) / ENG_I * RPM * dt; if (rpm < 700) rpm = 700;
+        const tgt = boostLine(m, rpm); // spools up in about a quarter second, bleeds off slower
+        boost += (tgt - boost) * dt / (tgt > boost ? 0.25 : 0.6);
+      }
       t += dt;
       if (t30 === null && x >= 30 * FT) t30 = t;
       if (t60 === null && x >= 60 * FT) t60 = t;
@@ -250,15 +272,33 @@ function simFactory() {
     for (const r of rec) { if (r.t > 1.0) break; if (r.t >= 0 && r.slip > 0.2) sp += 0.002; }
     return sp;
   }
-  // Largest launch hit (in g) this setup takes without spinning. Bisection on launchG.
+  // What this lane takes without spinning: the most 2-step boost at the launch rpm, and the highest
+  // launch rpm at the 2-step boost. Each is { v, top } (hooks all the way up) or { v, none } (spins at the bottom).
   function hookLimit(p, spec, opts) {
-    const o = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400 });
-    const hooks = g => spinTime(run(Object.assign({}, p, { launchG: g }), spec, o).rec) < 0.05;
-    let lo = 0.6, hi = 2.6;
-    if (hooks(hi)) return hi;
-    if (!hooks(lo)) return 0;
-    for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (hooks(mid)) lo = mid; else hi = mid; }
-    return lo;
+    const o = Object.assign({}, opts, { tEnd: 1.02, stopFt: 400, pass: false });
+    const hooks = q => spinTime(run(Object.assign({}, p, q), spec, o).rec) < 0.05;
+    const search = (key, lo, hi) => {
+      if (hooks({ [key]: hi })) return { v: hi, top: true };
+      if (!hooks({ [key]: lo })) return { v: lo, none: true };
+      for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (hooks({ [key]: mid })) lo = mid; else hi = mid; }
+      return { v: lo };
+    };
+    // past the rpm the engine holds on this boost the converter pulls it straight back down,
+    // so the rpm search stops there
+    const m = build(p, spec), hold = Math.min(m.rshift, launchInfo(p, 1).holdRpm);
+    const rpm = hold > 1550 ? search('launchRpm', 1500, hold) : { v: hold, none: true };
+    rpm.hold = hold;
+    return { psi: search('launchBoost', 0, m.bPk), rpm };
+  }
+  // The hit off the line in a gear: the stalled converter's pull at the launch rpm, 2:1, through the gears.
+  // holdRpm: where the engine settles on 2-step boost before more boost comes (it flashes up to it, or sags).
+  function launchInfo(p, gearNo) {
+    const m = build(p, 0), K = convK(m);
+    const gi = Math.min(m.gears.length - 1, Math.max(0, (gearNo || 1) - 1));
+    const lb = 2 * (m.launchRpm / K) * (m.launchRpm / K) * m.gears[gi] * m.fg / m.Rr / LBF;
+    let lo = 700, hi = 9500;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (engTq(m, mid, m.b0) > (mid / K) * (mid / K)) lo = mid; else hi = mid; }
+    return { lb, g: lb / (m.W / LBF), holdRpm: lo, gears: m.gears.length };
   }
 
   // Bar numbers (inches) that give this anti-squat % with the solved layout: a starting point
@@ -269,7 +309,7 @@ function simFactory() {
     return { lLen: r(len(m.la, m.lb)), lAxle: r(m.la.y), lFrame: r(m.lb.y), uLen: r(len(m.ua, m.ub)), uAxle: r(m.ua.y), uFrame: r(m.ub.y) };
   }
 
-  return { run, build, bodyPt, geometry, spinTime, hookLimit, barsFromAs, IN, FT };
+  return { run, build, bodyPt, geometry, spinTime, hookLimit, launchInfo, barsFromAs, IN, FT };
 }
 const SIM = simFactory();
 if (typeof module !== 'undefined') module.exports = SIM;
